@@ -47,3 +47,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+afterEvaluate {
+    tasks.matching { it.name.startsWith("cleanMerge") && it.name.endsWith("Assets") }.configureEach {
+        enabled = false
+    }
+}
+
