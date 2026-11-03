@@ -1,0 +1,105 @@
+import 'ordem_compra_item.dart';
+
+/// Capa da ordem de compra na tabela `ordem_compra`, consultada e autorizada pela gerência de compras.
+///
+/// Mantém o nome do fornecedor e do comprador desnormalizados para consulta sem internet.
+class OrdemCompra {
+  final int id;
+  final int numero;
+  final String fornecedorNome;
+  final String compradorNome;
+  final DateTime dataEmissao;
+  final double valorTotal;
+
+  /// Status da ordem (`aberto`, `autorizado`, `enviado`, `parcialmente_atendido`, `concluido`, `cancelado`).
+  final String status;
+  final DateTime? dataAutorizacao;
+
+  /// Itens vinculados à ordem carregados em memória (`1:N`).
+  final List<OrdemCompraItem> itens;
+
+  const OrdemCompra({
+    required this.id,
+    required this.numero,
+    required this.fornecedorNome,
+    required this.compradorNome,
+    required this.dataEmissao,
+    required this.valorTotal,
+    this.status = 'aberto',
+    this.dataAutorizacao,
+    this.itens = const [],
+  });
+
+  /// Indica se a ordem está aberta para autorização do gerente de compras.
+  bool get podeAutorizar => status == 'aberto';
+
+  /// Permite retirar a autorização enquanto a ordem ainda não foi enviada ao fornecedor.
+  bool get podeRetirarAutorizacao => status == 'autorizado';
+
+  /// Converte para o formato da tabela `ordem_compra` no SQLite.
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'numero': numero,
+      'fornecedor_nome': fornecedorNome,
+      'comprador_nome': compradorNome,
+      'data_emissao': dataEmissao.toIso8601String(),
+      'valor_total': valorTotal,
+      'status': status,
+      'data_autorizacao': dataAutorizacao?.toIso8601String(),
+    };
+  }
+
+  /// Reconstrói a ordem de compra a partir do SQLite ou do JSON retornado pela API.
+  factory OrdemCompra.fromMap(
+    Map<String, dynamic> map, {
+    List<OrdemCompraItem>? itens,
+  }) {
+    final ordemId = int.parse(map['id'].toString());
+    final rawFornecedor = map['fornecedor'];
+    final rawComprador = map['comprador_responsavel'];
+    final rawCondicao = map['condicao_pagamento'];
+
+    final condicaoCapa = rawCondicao is Map<String, dynamic>
+        ? rawCondicao['descricao']?.toString()
+        : rawCondicao?.toString();
+
+    List<OrdemCompraItem> itensCarregados = itens ?? const [];
+    if (itens == null && map['itens'] is List) {
+      itensCarregados = [
+        for (final rawItem in map['itens'] as List)
+          if (rawItem is Map<String, dynamic>)
+            OrdemCompraItem.fromMap(
+              rawItem,
+              ordemCompraIdPadrao: ordemId,
+              condicaoPagamentoPadrao: condicaoCapa,
+            ),
+      ];
+    }
+
+    return OrdemCompra(
+      id: ordemId,
+      numero: int.parse(map['numero'].toString()),
+      fornecedorNome: (map['fornecedor_nome'] ??
+              (rawFornecedor is Map<String, dynamic>
+                  ? (rawFornecedor['nome_fantasia'] ??
+                      rawFornecedor['razao_social'])
+                  : ''))
+          .toString(),
+      compradorNome: (map['comprador_nome'] ??
+              (rawComprador is Map<String, dynamic>
+                  ? rawComprador['nome']
+                  : ''))
+          .toString(),
+      dataEmissao: DateTime.parse(
+        (map['data_emissao'] ?? map['criado_em']).toString(),
+      ),
+      valorTotal: double.parse(map['valor_total'].toString()),
+      status: (map['status'] ?? 'aberto').toString(),
+      dataAutorizacao: map['data_autorizacao'] != null
+          ? DateTime.tryParse(map['data_autorizacao'].toString())
+          : null,
+      itens: itensCarregados,
+    );
+  }
+}

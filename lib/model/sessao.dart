@@ -1,0 +1,144 @@
+import 'dart:convert';
+
+/// Usuário autenticado e contexto de trabalho ativo na tabela `sessao`.
+///
+/// O token de acesso não fica nesta tabela: é mantido no armazenamento seguro do sistema.
+class Sessao {
+  final int usuarioId;
+  final String nome;
+  final String email;
+
+  /// Perfil de acesso (`usuario`, `gerente`, `comprador`, `cadastrador`, `contabilidade`, `administrador`, `superadmin`).
+  final String perfil;
+
+  /// Permissões ativas do perfil (gravadas como JSON na coluna `permissoes`).
+  final List<String> permissoes;
+
+  /// Contexto da empresa e estabelecimento ativos enviado nos cabeçalhos da API.
+  final int? empresaId;
+  final int? departamentoId;
+  final String? departamentoNome;
+  final String? departamentoCodigo;
+  final int? estabelecimentoId;
+  final String? estabelecimentoNome;
+  final DateTime? ultimaSincronizacao;
+
+  const Sessao({
+    required this.usuarioId,
+    required this.nome,
+    required this.email,
+    required this.perfil,
+    this.permissoes = const [],
+    this.empresaId,
+    this.departamentoId,
+    this.departamentoNome,
+    this.departamentoCodigo,
+    this.estabelecimentoId,
+    this.estabelecimentoNome,
+    this.ultimaSincronizacao,
+  });
+
+  /// Verifica se a sessão contém determinada permissão.
+  bool temPermissao(String permissao) => permissoes.contains(permissao);
+
+  /// Libera a autorização de solicitações para gerentes de departamento e administradores.
+  bool get podeAutorizarSolicitacoes =>
+      temPermissao('solicitacoes.authorize') ||
+      perfil == 'gerente' ||
+      perfil == 'administrador' ||
+      perfil == 'superadmin';
+
+  /// Libera a autorização de ordens de compra para gerentes de compras e administradores.
+  bool get podeAutorizarOrdensCompra {
+    if (perfil == 'administrador' || perfil == 'superadmin') return true;
+    final codigo = departamentoCodigo?.toLowerCase();
+    final ehCompras = codigo == null || codigo == 'compras';
+    return (temPermissao('ordens.authorize') || perfil == 'gerente') && ehCompras;
+  }
+
+  /// Compradores, administradores e o setor de compras visualizam solicitações de todos os departamentos.
+  bool get visualizaTodasSolicitacoes {
+    if (perfil == 'administrador' ||
+        perfil == 'superadmin' ||
+        perfil == 'comprador') {
+      return true;
+    }
+    final codigo = departamentoCodigo?.toLowerCase();
+    return codigo == 'compras' || codigo == 'ti';
+  }
+
+  /// Converte para o formato da tabela `sessao` no SQLite.
+  Map<String, dynamic> toMap() {
+    return {
+      'usuario_id': usuarioId,
+      'nome': nome,
+      'email': email,
+      'perfil': perfil,
+      'permissoes': jsonEncode(permissoes),
+      'empresa_id': empresaId,
+      'departamento_id': departamentoId,
+      'departamento_nome': departamentoNome,
+      'departamento_codigo': departamentoCodigo,
+      'estabelecimento_id': estabelecimentoId,
+      'estabelecimento_nome': estabelecimentoNome,
+      'ultima_sincronizacao': ultimaSincronizacao?.toIso8601String(),
+    };
+  }
+
+  /// Reconstrói a sessão a partir do SQLite ou do JSON de autenticação da API.
+  factory Sessao.fromMap(Map<String, dynamic> map) {
+    final rawUsuario = map['usuario'];
+    final dadosUsuario = rawUsuario is Map<String, dynamic> ? rawUsuario : map;
+    final rawDepto = dadosUsuario['departamento'];
+    final depto = rawDepto is Map<String, dynamic> ? rawDepto : null;
+
+    return Sessao(
+      usuarioId: int.parse(
+        (dadosUsuario['usuario_id'] ?? dadosUsuario['id']).toString(),
+      ),
+      nome: (dadosUsuario['nome'] ?? '').toString(),
+      email: (dadosUsuario['email'] ?? '').toString(),
+      perfil: (dadosUsuario['perfil'] ?? 'usuario').toString(),
+      permissoes: _lerPermissoes(
+        map['permissoes'] ??
+            map['permissions'] ??
+            dadosUsuario['permissoes_efetivas'],
+      ),
+      empresaId: _lerIntOpcional(dadosUsuario['empresa_id']),
+      departamentoId: _lerIntOpcional(
+        dadosUsuario['departamento_id'] ?? depto?['id'],
+      ),
+      departamentoNome:
+          (dadosUsuario['departamento_nome'] ?? depto?['nome'])?.toString(),
+      departamentoCodigo:
+          (dadosUsuario['departamento_codigo'] ?? depto?['codigo'])?.toString(),
+      estabelecimentoId: _lerIntOpcional(
+        map['estabelecimento_id'] ?? dadosUsuario['estabelecimento_id'],
+      ),
+      estabelecimentoNome: (map['estabelecimento_nome'] ??
+              dadosUsuario['estabelecimento_nome'])
+          ?.toString(),
+      ultimaSincronizacao: map['ultima_sincronizacao'] != null
+          ? DateTime.tryParse(map['ultima_sincronizacao'].toString())
+          : null,
+    );
+  }
+
+  static int? _lerIntOpcional(Object? valor) {
+    if (valor == null) return null;
+    return int.tryParse(valor.toString());
+  }
+
+  static List<String> _lerPermissoes(Object? raw) {
+    if (raw is List) {
+      return raw.map((item) => item.toString()).toList();
+    }
+    if (raw is String && raw.trim().isNotEmpty) {
+      final decodificado = jsonDecode(raw);
+      if (decodificado is List) {
+        return decodificado.map((item) => item.toString()).toList();
+      }
+    }
+    return const [];
+  }
+}
