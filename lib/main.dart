@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'telas/login/tela_login.dart';
-import 'tema/tema.dart';
+import 'telas/tema/tema.dart';
 
 void main() => runApp(const AquisioApp());
 

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../tema/cores.dart';
-import '../../widgets/fundo_quadriculado.dart';
-import '../../widgets/marca_aquisio.dart';
+import '../tema/cores.dart';
+import '../widgets/fundo_quadriculado.dart';
+import '../widgets/marca_aquisio.dart';
 
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
@@ -26,9 +26,14 @@ class _TelaLoginState extends State<TelaLogin> {
   // Validação de formato de e-mail corporativo
   static final _padraoEmail = RegExp(r'^\S+@\S+(\.\S+)?$');
 
-  static const _estiloCampo = TextStyle(fontSize: 15, color: CoresAquisio.texto);
+  static const _estiloCampo = TextStyle(
+    fontSize: 15,
+    color: CoresAquisio.texto,
+  );
 
-  static final WidgetStateColor _corIcone = WidgetStateColor.resolveWith((estados) {
+  static final WidgetStateColor _corIcone = WidgetStateColor.resolveWith((
+    estados,
+  ) {
     if (estados.contains(WidgetState.error)) return CoresAquisio.erro;
     if (estados.contains(WidgetState.focused)) return CoresAquisio.primaria;
     return CoresAquisio.textoSuave;
@@ -44,7 +49,9 @@ class _TelaLoginState extends State<TelaLogin> {
   String? _validarEmail(String? valor) {
     final email = valor?.trim() ?? '';
     if (email.isEmpty) return 'Informe seu e-mail corporativo.';
-    if (!_padraoEmail.hasMatch(email)) return 'Digite um e-mail corporativo válido.';
+    if (!_padraoEmail.hasMatch(email)) {
+      return 'Digite um e-mail corporativo válido.';
+    }
     return null;
   }
 
@@ -81,7 +88,7 @@ class _TelaLoginState extends State<TelaLogin> {
   void _esqueciSenha() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Recuperação de senha enviada ao administrador.'),
+        content: Text('Recuperação de senha por e-mail...'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -99,7 +106,10 @@ class _TelaLoginState extends State<TelaLogin> {
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     minHeight: constraints.maxHeight - 48,
@@ -133,12 +143,7 @@ class _TelaLoginState extends State<TelaLogin> {
   }
 
   Widget _blocoCabecalho() {
-    return const Center(
-      child: MarcaAquisio(
-        alturaLogo: 46,
-        tamanhoNome: 30,
-      ),
-    );
+    return const Center(child: MarcaAquisio(alturaLogo: 46, tamanhoNome: 30));
   }
 
   Widget _cartaoLogin() {
@@ -181,10 +186,7 @@ class _TelaLoginState extends State<TelaLogin> {
               const SizedBox(height: 4),
               const Text(
                 'Sistema de Compras e Cotações',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: CoresAquisio.textoSuave,
-                ),
+                style: TextStyle(fontSize: 13, color: CoresAquisio.textoSuave),
               ),
               const SizedBox(height: 24),
               _rotulo('E-mail corporativo'),
@@ -193,7 +195,10 @@ class _TelaLoginState extends State<TelaLogin> {
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.email, AutofillHints.username],
+                autofillHints: const [
+                  AutofillHints.email,
+                  AutofillHints.username,
+                ],
                 autocorrect: false,
                 enableSuggestions: false,
                 style: _estiloCampo,
@@ -218,7 +223,8 @@ class _TelaLoginState extends State<TelaLogin> {
                   dica: 'Digite sua senha',
                   icone: 'assets/icones/iconeSenha.svg',
                   sufixo: IconButton(
-                    onPressed: () => setState(() => _senhaVisivel = !_senhaVisivel),
+                    onPressed: () =>
+                        setState(() => _senhaVisivel = !_senhaVisivel),
                     tooltip: _senhaVisivel ? 'Ocultar senha' : 'Mostrar senha',
                     splashRadius: 20,
                     icon: SvgPicture.asset(
@@ -266,10 +272,16 @@ class _TelaLoginState extends State<TelaLogin> {
                   height: 18,
                   child: Checkbox(
                     value: _manterConectado,
-                    onChanged: (valor) => setState(() => _manterConectado = valor ?? false),
+                    onChanged: (valor) =>
+                        setState(() => _manterConectado = valor ?? false),
                     activeColor: CoresAquisio.primaria,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                    side: const BorderSide(color: CoresAquisio.bordaCampo, width: 1.5),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    side: const BorderSide(
+                      color: CoresAquisio.bordaCampo,
+                      width: 1.5,
+                    ),
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                 ),
@@ -296,10 +308,7 @@ class _TelaLoginState extends State<TelaLogin> {
           ),
           child: const Text(
             'Esqueceu a senha?',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
         ),
       ],
@@ -325,7 +334,9 @@ class _TelaLoginState extends State<TelaLogin> {
           foregroundColor: Colors.white,
           disabledBackgroundColor: CoresAquisio.primaria.withValues(alpha: 0.6),
           minimumSize: const Size.fromHeight(52),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
         child: _carregando
             ? const SizedBox(

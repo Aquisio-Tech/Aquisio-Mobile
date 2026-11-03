@@ -13,7 +13,9 @@ class CoresAquisio {
   static const Color fundo = Color(0xFFF8FAFC);
   static const Color superficie = Color(0xFFFFFFFF);
   static const Color superficieCampo = Color(0xFFF8FAFC);
-  static const Color grade = Color(0x3594A3B8); // linhas do fundo quadriculado com opacidade refinada
+  static const Color grade = Color(
+    0x3594A3B8,
+  ); // linhas do fundo quadriculado com opacidade refinada
 
   // Texto
   static const Color texto = Color(0xFF0F172A);
