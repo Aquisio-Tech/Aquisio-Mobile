@@ -1,12 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../model/sessao.dart';
+import '../estabelecimento/tela_selecao_estabelecimento.dart';
+import '../inicio/tela_inicio.dart';
+import '../recuperacao_senha/tela_esqueci_senha.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/marca_aquisio.dart';
 
+/// Tela principal de autenticação corporativa do funcionário e gestor.
 class TelaLogin extends StatefulWidget {
-  const TelaLogin({super.key});
+  const TelaLogin({
+    super.key,
+    this.estabelecimentosDisponiveis = OpcaoEstabelecimento.padrao,
+  });
+
+  /// Unidades vinculadas ao usuário para seleção após o login quando houver mais de uma.
+  final List<OpcaoEstabelecimento> estabelecimentosDisponiveis;
 
   @override
   State<TelaLogin> createState() => _TelaLoginState();
@@ -20,10 +31,12 @@ class _TelaLoginState extends State<TelaLogin> {
   bool _senhaVisivel = false;
   bool _manterConectado = false;
   bool _carregando = false;
+  bool _acessoBloqueado = false;
+  int? _tentativasRestantes;
+  String? _mensagemAlerta;
 
   AutovalidateMode _modoValidacao = AutovalidateMode.disabled;
 
-  // Validação de formato de e-mail corporativo
   static final _padraoEmail = RegExp(r'^\S+@\S+(\.\S+)?$');
 
   static const _estiloCampo = TextStyle(
@@ -60,36 +73,113 @@ class _TelaLoginState extends State<TelaLogin> {
     return null;
   }
 
+  Sessao _montarSessaoInicial(String email) {
+    final prefixo = email.split('@').first;
+    final partes = prefixo
+        .split(RegExp(r'[._-]+'))
+        .where((parte) => parte.isNotEmpty)
+        .map(
+          (parte) =>
+              parte[0].toUpperCase() + parte.substring(1).toLowerCase(),
+        )
+        .toList();
+    final nomeExibicao = partes.isEmpty ? 'Colaborador' : partes.join(' ');
+
+    final emailMin = email.toLowerCase();
+    final ehGerenteCompras = emailMin.contains('compras') &&
+        emailMin.contains('gerente');
+    final ehGerente = ehGerenteCompras || emailMin.contains('gerente');
+
+    return Sessao(
+      usuarioId: 1,
+      nome: nomeExibicao,
+      email: email,
+      perfil: ehGerente ? 'gerente' : 'usuario',
+      permissoes: [
+        'dashboard.view',
+        'produtos.view',
+        'solicitacoes.view',
+        if (ehGerente) 'solicitacoes.authorize',
+        if (ehGerenteCompras) 'ordens.authorize',
+      ],
+      empresaId: 1,
+      departamentoId: 10,
+      departamentoNome: ehGerenteCompras ? 'Compras' : 'Operações',
+      departamentoCodigo: ehGerenteCompras ? 'compras' : 'operacoes',
+      ultimaSincronizacao: DateTime.now(),
+    );
+  }
+
   Future<void> _entrar() async {
-    FocusScope.of(context).unfocus(); // fecha o teclado
+    FocusScope.of(context).unfocus();
 
     if (!_formKey.currentState!.validate()) {
       setState(() => _modoValidacao = AutovalidateMode.onUserInteraction);
       return;
     }
 
-    setState(() => _carregando = true);
+    setState(() {
+      _carregando = true;
+      _mensagemAlerta = null;
+      _acessoBloqueado = false;
+      _tentativasRestantes = null;
+    });
 
-    // Simulação rápida para feedback visual premium
-    await Future.delayed(const Duration(milliseconds: 600));
+    await Future.delayed(const Duration(milliseconds: 500));
 
     if (!mounted) return;
     setState(() => _carregando = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Acesso autorizado! Carregando dados...'),
-        backgroundColor: CoresAquisio.primaria,
-        behavior: SnackBarBehavior.floating,
+    final email = _emailController.text.trim();
+    final sessaoBase = _montarSessaoInicial(email);
+    final unidades = widget.estabelecimentosDisponiveis;
+
+    if (unidades.length > 1) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => TelaSelecaoEstabelecimento(
+            sessao: sessaoBase,
+            estabelecimentos: unidades,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final unica = unidades.firstOrNull;
+    final sessaoFinal = Sessao(
+      usuarioId: sessaoBase.usuarioId,
+      nome: sessaoBase.nome,
+      email: sessaoBase.email,
+      perfil: sessaoBase.perfil,
+      permissoes: sessaoBase.permissoes,
+      empresaId: sessaoBase.empresaId,
+      departamentoId: sessaoBase.departamentoId,
+      departamentoNome: sessaoBase.departamentoNome,
+      departamentoCodigo: sessaoBase.departamentoCodigo,
+      estabelecimentoId: unica?.id ?? 1,
+      estabelecimentoNome: unica?.nomeFormatado ?? '001 — Matriz Administrativa',
+      ultimaSincronizacao: sessaoBase.ultimaSincronizacao,
+    );
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => TelaInicio(
+          sessao: sessaoFinal,
+          estabelecimentos: unidades.isEmpty
+              ? OpcaoEstabelecimento.padrao
+              : unidades,
+        ),
       ),
     );
   }
 
   void _esqueciSenha() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Recuperação de senha por e-mail...'),
-        behavior: SnackBarBehavior.floating,
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            TelaEsqueciSenha(emailInicial: _emailController.text.trim()),
       ),
     );
   }
@@ -110,26 +200,27 @@ class _TelaLoginState extends State<TelaLogin> {
                   horizontal: 20,
                   vertical: 24,
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight - 48,
-                  ),
-                  child: IntrinsicHeight(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Spacer(flex: 1),
-                            _blocoCabecalho(),
-                            const SizedBox(height: 24),
-                            _cartaoLogin(),
-                            const Spacer(flex: 2),
-                            _rodape(),
-                          ],
-                        ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 440,
+                      minHeight: (constraints.maxHeight - 48).clamp(
+                        0.0,
+                        double.infinity,
+                      ),
+                    ),
+                    child: IntrinsicHeight(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Spacer(flex: 1),
+                          _blocoCabecalho(),
+                          const SizedBox(height: 24),
+                          _cartaoLogin(),
+                          const Spacer(flex: 2),
+                          _rodape(),
+                        ],
                       ),
                     ),
                   ),
@@ -188,6 +279,10 @@ class _TelaLoginState extends State<TelaLogin> {
                 'Sistema de Compras e Cotações',
                 style: TextStyle(fontSize: 13, color: CoresAquisio.textoSuave),
               ),
+              if (_mensagemAlerta != null) ...[
+                const SizedBox(height: 18),
+                _blocoAlertaAutenticacao(),
+              ],
               const SizedBox(height: 24),
               _rotulo('E-mail corporativo'),
               const SizedBox(height: 8),
@@ -202,6 +297,11 @@ class _TelaLoginState extends State<TelaLogin> {
                 autocorrect: false,
                 enableSuggestions: false,
                 style: _estiloCampo,
+                onChanged: (_) {
+                  if (_mensagemAlerta != null) {
+                    setState(() => _mensagemAlerta = null);
+                  }
+                },
                 decoration: _decoracao(
                   dica: 'nome@empresa.com.br',
                   icone: 'assets/icones/iconeEmail.svg',
@@ -219,6 +319,11 @@ class _TelaLoginState extends State<TelaLogin> {
                 autocorrect: false,
                 enableSuggestions: false,
                 style: _estiloCampo,
+                onChanged: (_) {
+                  if (_mensagemAlerta != null) {
+                    setState(() => _mensagemAlerta = null);
+                  }
+                },
                 decoration: _decoracao(
                   dica: 'Digite sua senha',
                   icone: 'assets/icones/iconeSenha.svg',
@@ -255,9 +360,67 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  Widget _blocoAlertaAutenticacao() {
+    final titulo = _acessoBloqueado
+        ? 'Acesso temporariamente bloqueado'
+        : 'Credenciais inválidas';
+    final complementoTentativas =
+        !_acessoBloqueado &&
+            _tentativasRestantes != null &&
+            _tentativasRestantes! > 0
+        ? ' Restam $_tentativasRestantes tentativa(s).'
+        : '';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: CoresAquisio.erroFundo,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: CoresAquisio.erroBorda),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            size: 20,
+            color: CoresAquisio.erro,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titulo,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: CoresAquisio.erroTexto,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${_mensagemAlerta!}$complementoTentativas',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: CoresAquisio.erroTexto,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _linhaOpcoesSenha() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
       children: [
         InkWell(
           onTap: () => setState(() => _manterConectado = !_manterConectado),
@@ -432,12 +595,14 @@ class _TelaLoginState extends State<TelaLogin> {
             color: CoresAquisio.textoSuave,
           ),
           SizedBox(width: 6),
-          Text(
-            'Ambiente Corporativo Seguro',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: CoresAquisio.textoSuave,
+          Flexible(
+            child: Text(
+              'Ambiente Corporativo Seguro',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: CoresAquisio.textoSuave,
+              ),
             ),
           ),
         ],
