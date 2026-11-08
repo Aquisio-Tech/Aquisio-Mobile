@@ -1,13 +1,22 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../model/notificacao.dart';
 import '../../model/sessao.dart';
 import '../../model/solicitacao.dart';
+import '../../model/solicitacao_item.dart';
 import '../estabelecimento/tela_selecao_estabelecimento.dart';
 import '../login/tela_login.dart';
+import '../produtos/tela_busca_produtos.dart';
 import '../recuperacao_senha/tela_alterar_senha.dart';
+import '../solicitacoes/tela_formulario_solicitacao.dart';
 import '../tema/cores.dart';
+import '../widgets/fundo_quadriculado.dart';
 import '../widgets/marca_aquisio.dart';
+import '../widgets/menu_navegacao.dart';
 
 /// Versão inicial da tela principal do funcionário e gestor no AQUISIO Mobile.
 ///
@@ -19,34 +28,96 @@ class TelaInicio extends StatefulWidget {
     super.key,
     required this.sessao,
     this.estabelecimentos = OpcaoEstabelecimento.padrao,
-    this.semConexaoInicial = false,
+    this.semConexaoInicial,
   });
 
   final Sessao sessao;
   final List<OpcaoEstabelecimento> estabelecimentos;
-  final bool semConexaoInicial;
+  final bool? semConexaoInicial;
 
   @override
   State<TelaInicio> createState() => _TelaInicioState();
 }
 
-class _TelaInicioState extends State<TelaInicio> {
+class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   late Sessao _sessao;
   late bool _semConexao;
-  late List<Solicitacao> _solicitacoesSetor;
+  late List<Solicitacao> _solicitacoesDepartamento;
   late List<Notificacao> _notificacoes;
 
   int _indiceAba = 0;
   String? _filtroStatusSolicitacao;
   bool _sincronizando = false;
+  Timer? _monitorConexao;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sessao = widget.sessao;
-    _semConexao = widget.semConexaoInicial;
-    _solicitacoesSetor = _criarSolicitacoesIniciais(_sessao);
+    _semConexao = widget.semConexaoInicial ?? false;
+    _solicitacoesDepartamento = _criarSolicitacoesIniciais(_sessao);
     _notificacoes = _criarNotificacoesIniciais();
+
+    if (widget.semConexaoInicial == null &&
+        !Platform.environment.containsKey('FLUTTER_TEST')) {
+      _verificarConexaoAutomaticamente();
+      _monitorConexao = Timer.periodic(
+        const Duration(seconds: 20),
+        (_) => _verificarConexaoAutomaticamente(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _monitorConexao?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.semConexaoInicial == null &&
+        !Platform.environment.containsKey('FLUTTER_TEST')) {
+      _verificarConexaoAutomaticamente();
+    }
+  }
+
+  Future<bool> _possuiInternetAtiva() async {
+    try {
+      final resultado = await InternetAddress.lookup('example.com').timeout(
+        const Duration(seconds: 3),
+      );
+      return resultado.isNotEmpty && resultado.first.rawAddress.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _verificarConexaoAutomaticamente() async {
+    final conectado = await _possuiInternetAtiva();
+    if (!mounted) return;
+
+    final estavaSemConexao = _semConexao;
+    if (estavaSemConexao != !conectado) {
+      setState(() => _semConexao = !conectado);
+    }
+
+    if (estavaSemConexao && conectado) {
+      await _sincronizarAgora(silencioso: true);
+    }
+  }
+
+  Widget _iconeSvg(String nomeArquivo, {double tamanho = 18, Color? cor}) {
+    return SvgPicture.asset(
+      'assets/icones/$nomeArquivo',
+      width: tamanho,
+      height: tamanho,
+      fit: BoxFit.contain,
+      colorFilter: cor != null ? ColorFilter.mode(cor, BlendMode.srcIn) : null,
+    );
   }
 
   List<Solicitacao> _criarSolicitacoesIniciais(Sessao sessao) {
@@ -64,6 +135,29 @@ class _TelaInicioState extends State<TelaInicio> {
         status: 'aberto',
         situacaoEnvio: 'sincronizado',
         dataAbertura: agora.subtract(const Duration(hours: 3)),
+        itens: [
+          SolicitacaoItem(
+            idLocal: 1,
+            idServidor: 501,
+            solicitacaoId: 1,
+            numeroItem: 1,
+            produtoId: 103,
+            quantidade: 4,
+            observacao: 'Urgente para o fechamento da quinzena',
+            status: 'aberto',
+            produto: CatalogoProdutosPadrao.buscarPorId(103),
+          ),
+          SolicitacaoItem(
+            idLocal: 2,
+            idServidor: 502,
+            solicitacaoId: 1,
+            numeroItem: 2,
+            produtoId: 105,
+            quantidade: 2,
+            status: 'aberto',
+            produto: CatalogoProdutosPadrao.buscarPorId(105),
+          ),
+        ],
       ),
       Solicitacao(
         idLocal: 2,
@@ -73,10 +167,32 @@ class _TelaInicioState extends State<TelaInicio> {
         solicitanteNome: sessao.nome,
         justificativa: 'Substituição de periféricos e cabos de rede',
         status: 'autorizado',
-        autorizadoPor: 'Coordenação Setorial',
+        autorizadoPor: 'Coordenação Departamental',
         dataAutorizacao: agora.subtract(const Duration(days: 1)),
         situacaoEnvio: 'sincronizado',
         dataAbertura: agora.subtract(const Duration(days: 2)),
+        itens: [
+          SolicitacaoItem(
+            idLocal: 3,
+            idServidor: 488,
+            solicitacaoId: 2,
+            numeroItem: 1,
+            produtoId: 101,
+            quantidade: 10,
+            status: 'aberto',
+            produto: CatalogoProdutosPadrao.buscarPorId(101),
+          ),
+          SolicitacaoItem(
+            idLocal: 4,
+            idServidor: 489,
+            solicitacaoId: 2,
+            numeroItem: 2,
+            produtoId: 102,
+            quantidade: 3,
+            status: 'aberto',
+            produto: CatalogoProdutosPadrao.buscarPorId(102),
+          ),
+        ],
       ),
       Solicitacao(
         idLocal: 3,
@@ -88,6 +204,18 @@ class _TelaInicioState extends State<TelaInicio> {
         status: 'aberto',
         situacaoEnvio: 'sincronizado',
         dataAbertura: agora.subtract(const Duration(days: 3)),
+        itens: [
+          SolicitacaoItem(
+            idLocal: 5,
+            idServidor: 470,
+            solicitacaoId: 3,
+            numeroItem: 1,
+            produtoId: 104,
+            quantidade: 6,
+            status: 'aberto',
+            produto: CatalogoProdutosPadrao.buscarPorId(104),
+          ),
+        ],
       ),
       Solicitacao(
         idLocal: 4,
@@ -99,6 +227,28 @@ class _TelaInicioState extends State<TelaInicio> {
         status: 'concluido',
         situacaoEnvio: 'sincronizado',
         dataAbertura: agora.subtract(const Duration(days: 7)),
+        itens: [
+          SolicitacaoItem(
+            idLocal: 6,
+            idServidor: 430,
+            solicitacaoId: 4,
+            numeroItem: 1,
+            produtoId: 106,
+            quantidade: 12,
+            status: 'aberto',
+            produto: CatalogoProdutosPadrao.buscarPorId(106),
+          ),
+          SolicitacaoItem(
+            idLocal: 7,
+            idServidor: 431,
+            solicitacaoId: 4,
+            numeroItem: 2,
+            produtoId: 108,
+            quantidade: 1,
+            status: 'aberto',
+            produto: CatalogoProdutosPadrao.buscarPorId(108),
+          ),
+        ],
       ),
       Solicitacao(
         idLocal: 5,
@@ -108,6 +258,17 @@ class _TelaInicioState extends State<TelaInicio> {
         status: 'aberto',
         situacaoEnvio: 'aguardando_envio',
         dataAbertura: agora.subtract(const Duration(minutes: 25)),
+        itens: [
+          SolicitacaoItem(
+            idLocal: 8,
+            solicitacaoId: 5,
+            numeroItem: 1,
+            produtoId: 105,
+            quantidade: 2,
+            status: 'aberto',
+            produto: CatalogoProdutosPadrao.buscarPorId(105),
+          ),
+        ],
       ),
     ];
   }
@@ -118,7 +279,8 @@ class _TelaInicioState extends State<TelaInicio> {
       Notificacao(
         id: 1,
         assunto: 'Solicitação #139 autorizada',
-        mensagem: 'Os itens da solicitação #139 foram liberados para o setor de compras.',
+        mensagem:
+            'Os itens da solicitação #139 foram liberados para o departamento de compras.',
         categoria: 'solicitacao',
         lida: false,
         data: agora.subtract(const Duration(hours: 1)),
@@ -128,7 +290,8 @@ class _TelaInicioState extends State<TelaInicio> {
       Notificacao(
         id: 2,
         assunto: 'Cotação iniciada para #139',
-        mensagem: 'O comprador iniciou a coleta de propostas com fornecedores homologados.',
+        mensagem:
+            'O comprador iniciou a coleta de propostas com fornecedores homologados.',
         categoria: 'cotacao',
         lida: false,
         data: agora.subtract(const Duration(hours: 4)),
@@ -151,15 +314,24 @@ class _TelaInicioState extends State<TelaInicio> {
   bool get _exibeAbaAutorizacoes =>
       _sessao.podeAutorizarSolicitacoes || _sessao.podeAutorizarOrdensCompra;
 
-  int get _indiceAbaPerfil => _exibeAbaAutorizacoes ? 4 : 3;
-
   int get _naoLidas => _notificacoes.where((n) => !n.lida).length;
 
   int _contarPorStatus(String status) =>
-      _solicitacoesSetor.where((s) => s.status == status).length;
+      _solicitacoesDepartamento.where((s) => s.status == status).length;
 
   int get _aguardandoEnvio =>
-      _solicitacoesSetor.where((s) => s.pendenteSincronizacao).length;
+      _solicitacoesDepartamento.where((s) => s.pendenteSincronizacao).length;
+
+  int get _totalPendenciasAutorizacao {
+    int total = 0;
+    if (_sessao.podeAutorizarSolicitacoes) {
+      total += _contarPorStatus('aberto');
+    }
+    if (_sessao.podeAutorizarOrdensCompra) {
+      total += 2;
+    }
+    return total;
+  }
 
   String get _primeiroNome {
     final partes = _sessao.nome.trim().split(RegExp(r'\s+'));
@@ -189,17 +361,19 @@ class _TelaInicioState extends State<TelaInicio> {
     return '$h:$m';
   }
 
-  Future<void> _sincronizarAgora() async {
+  Future<void> _sincronizarAgora({bool silencioso = false}) async {
     if (_semConexao) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Sem conexão no momento. As pendências serão enviadas assim que a internet voltar.',
+      if (!silencioso) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Sem conexão no momento. As pendências serão enviadas assim que a internet voltar.',
+            ),
+            backgroundColor: CoresAquisio.aviso,
+            behavior: SnackBarBehavior.floating,
           ),
-          backgroundColor: CoresAquisio.aviso,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+        );
+      }
       return;
     }
 
@@ -225,13 +399,15 @@ class _TelaInicioState extends State<TelaInicio> {
       );
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Dados sincronizados com o servidor.'),
-        backgroundColor: CoresAquisio.sucesso,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    if (!silencioso) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Dados sincronizados com o servidor.'),
+          backgroundColor: CoresAquisio.sucesso,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _trocarEstabelecimento() async {
@@ -278,6 +454,86 @@ class _TelaInicioState extends State<TelaInicio> {
       _filtroStatusSolicitacao = status;
       _indiceAba = 2;
     });
+  }
+
+  Future<void> _abrirFormularioNovaSolicitacao({
+    Solicitacao? solicitacaoBaseRepeticao,
+  }) async {
+    final proximoIdLocal = _solicitacoesDepartamento.isEmpty
+        ? 1
+        : (_solicitacoesDepartamento
+                  .map((s) => s.idLocal ?? 0)
+                  .reduce((a, b) => a > b ? a : b) +
+              1);
+    final maiorNumero = _solicitacoesDepartamento
+        .map((s) => s.numero ?? 100)
+        .fold<int>(100, (a, b) => a > b ? a : b);
+
+    final nova = await Navigator.of(context).push<Solicitacao>(
+      MaterialPageRoute<Solicitacao>(
+        builder: (_) => TelaFormularioSolicitacao(
+          sessao: _sessao,
+          solicitacaoBaseRepeticao: solicitacaoBaseRepeticao,
+          semConexao: _semConexao,
+          proximoIdLocal: proximoIdLocal,
+          proximoNumeroServidor: maiorNumero + 1,
+        ),
+      ),
+    );
+
+    if (nova == null || !mounted) return;
+
+    setState(() {
+      _solicitacoesDepartamento = [nova, ..._solicitacoesDepartamento];
+      _filtroStatusSolicitacao = null;
+      _indiceAba = 2;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          nova.pendenteSincronizacao
+              ? 'Solicitação salva localmente (aguardando envio).'
+              : 'Solicitação SOL #${nova.numero} registrada com sucesso!',
+        ),
+        backgroundColor: nova.pendenteSincronizacao
+            ? CoresAquisio.aviso
+            : CoresAquisio.sucesso,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _abrirEdicaoSolicitacao(Solicitacao solicitacao) async {
+    final editada = await Navigator.of(context).push<Solicitacao>(
+      MaterialPageRoute<Solicitacao>(
+        builder: (_) => TelaFormularioSolicitacao(
+          sessao: _sessao,
+          solicitacaoExistente: solicitacao,
+          semConexao: _semConexao,
+        ),
+      ),
+    );
+
+    if (editada == null || !mounted) return;
+
+    setState(() {
+      _solicitacoesDepartamento = _solicitacoesDepartamento.map((item) {
+        final mesmoId =
+            (solicitacao.idLocal != null &&
+                item.idLocal == solicitacao.idLocal) ||
+            (solicitacao.numero != null && item.numero == solicitacao.numero);
+        return mesmoId ? editada : item;
+      }).toList();
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Solicitação atualizada com sucesso.'),
+        backgroundColor: CoresAquisio.sucesso,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _abrirCentralNotificacoes() {
@@ -457,13 +713,20 @@ class _TelaInicioState extends State<TelaInicio> {
     return Scaffold(
       backgroundColor: CoresAquisio.fundo,
       appBar: _construirCabecalho(),
-      body: Column(
-        children: [
-          _faixaConexaoESincronizacao(),
-          Expanded(child: _construirCorpoAba()),
-        ],
+      body: FundoQuadriculado(
+        child: Column(
+          children: [
+            _faixaConexaoESincronizacao(),
+            Expanded(child: _construirCorpoAba()),
+          ],
+        ),
       ),
-      bottomNavigationBar: _construirBarraNavegacao(),
+      bottomNavigationBar: MenuNavegacao(
+        indiceSelecionado: _indiceAba,
+        aoSelecionar: (novoIndice) => setState(() => _indiceAba = novoIndice),
+        exibirAutorizacoes: _exibeAbaAutorizacoes,
+        pendenciasAutorizacao: _totalPendenciasAutorizacao,
+      ),
     );
   }
 
@@ -500,10 +763,10 @@ class _TelaInicioState extends State<TelaInicio> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.business_rounded,
-                        size: 15,
-                        color: CoresAquisio.primaria,
+                      _iconeSvg(
+                        'iconeEmpresa.svg',
+                        tamanho: 15,
+                        cor: CoresAquisio.primaria,
                       ),
                       const SizedBox(width: 6),
                       Flexible(
@@ -517,11 +780,11 @@ class _TelaInicioState extends State<TelaInicio> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 16,
-                        color: CoresAquisio.textoSuave,
+                      const SizedBox(width: 4),
+                      _iconeSvg(
+                        'iconeSeta.svg',
+                        tamanho: 11,
+                        cor: CoresAquisio.textoSuave,
                       ),
                     ],
                   ),
@@ -541,9 +804,10 @@ class _TelaInicioState extends State<TelaInicio> {
               isLabelVisible: _naoLidas > 0,
               label: Text('$_naoLidas'),
               backgroundColor: CoresAquisio.erro,
-              child: const Icon(
-                Icons.notifications_none_rounded,
-                color: CoresAquisio.textoSecundario,
+              child: _iconeSvg(
+                'iconeNotificacao.svg',
+                tamanho: 20,
+                cor: CoresAquisio.textoSecundario,
               ),
             ),
           ),
@@ -569,10 +833,10 @@ class _TelaInicioState extends State<TelaInicio> {
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.wifi_off_rounded,
-              size: 16,
-              color: CoresAquisio.aviso,
+            _iconeSvg(
+              'iconeAlerta.svg',
+              tamanho: 15,
+              cor: CoresAquisio.aviso,
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -599,12 +863,15 @@ class _TelaInicioState extends State<TelaInicio> {
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.cloud_done_outlined,
-            size: 15,
-            color: CoresAquisio.sucesso,
+          Container(
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(
+              color: CoresAquisio.sucesso,
+              shape: BoxShape.circle,
+            ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Conectado • Última atualização às $horario',
@@ -616,17 +883,17 @@ class _TelaInicioState extends State<TelaInicio> {
             ),
           ),
           InkWell(
-            onTap: _sincronizando ? null : _sincronizarAgora,
+            onTap: _sincronizando ? null : () => _sincronizarAgora(),
             borderRadius: BorderRadius.circular(6),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.sync_rounded,
-                    size: 14,
-                    color: _sincronizando
+                  _iconeSvg(
+                    'iconeAtualizar.svg',
+                    tamanho: 13,
+                    cor: _sincronizando
                         ? CoresAquisio.dica
                         : CoresAquisio.primaria,
                   ),
@@ -651,19 +918,26 @@ class _TelaInicioState extends State<TelaInicio> {
   }
 
   Widget _construirCorpoAba() {
-    if (_indiceAba == 0) return _abaInicio();
-    if (_indiceAba == 1) return _abaProdutosInicial();
-    if (_indiceAba == 2) return _abaSolicitacoesInicial();
-    if (_exibeAbaAutorizacoes && _indiceAba == 3) {
-      return _abaAutorizacoesInicial();
-    }
-    return _abaPerfil();
+    final abas = MenuNavegacao.abasVisiveis(
+      exibirAutorizacoes: _exibeAbaAutorizacoes,
+    );
+    final abaAtiva = (_indiceAba >= 0 && _indiceAba < abas.length)
+        ? abas[_indiceAba]
+        : AbaMenuAquisio.inicio;
+
+    return switch (abaAtiva) {
+      AbaMenuAquisio.inicio => _abaInicio(),
+      AbaMenuAquisio.produtos => _abaProdutosInicial(),
+      AbaMenuAquisio.solicitacoes => _abaSolicitacoesInicial(),
+      AbaMenuAquisio.autorizacoes => _abaAutorizacoesInicial(),
+      AbaMenuAquisio.perfil => _abaPerfil(),
+    };
   }
 
   Widget _abaInicio() {
     return RefreshIndicator(
       color: CoresAquisio.primaria,
-      onRefresh: _sincronizarAgora,
+      onRefresh: () => _sincronizarAgora(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
@@ -764,15 +1038,15 @@ class _TelaInicioState extends State<TelaInicio> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const Icon(
-                Icons.groups_2_outlined,
-                size: 16,
-                color: CoresAquisio.textoSuave,
+              _iconeSvg(
+                'iconeEmpresa.svg',
+                tamanho: 15,
+                cor: CoresAquisio.textoSuave,
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Setor: $nomeDepto',
+                  'Departamento: $nomeDepto',
                   style: const TextStyle(
                     fontSize: 13,
                     color: CoresAquisio.textoSecundario,
@@ -788,8 +1062,12 @@ class _TelaInicioState extends State<TelaInicio> {
             runSpacing: 10,
             children: [
               FilledButton.icon(
-                onPressed: () => _irParaSolicitacoes(),
-                icon: const Icon(Icons.add_rounded, size: 19),
+                onPressed: _abrirFormularioNovaSolicitacao,
+                icon: _iconeSvg(
+                  'iconeInserir.svg',
+                  tamanho: 15,
+                  cor: Colors.white,
+                ),
                 label: const Text(
                   'Nova solicitação',
                   style: TextStyle(fontWeight: FontWeight.w700),
@@ -808,7 +1086,11 @@ class _TelaInicioState extends State<TelaInicio> {
               ),
               OutlinedButton.icon(
                 onPressed: () => setState(() => _indiceAba = 1),
-                icon: const Icon(Icons.search_rounded, size: 18),
+                icon: _iconeSvg(
+                  'iconeLupa.svg',
+                  tamanho: 15,
+                  cor: CoresAquisio.textoSecundario,
+                ),
                 label: const Text(
                   'Buscar produtos',
                   style: TextStyle(fontWeight: FontWeight.w600),
@@ -853,7 +1135,7 @@ class _TelaInicioState extends State<TelaInicio> {
                 detalhe: 'Aguardando gerência',
                 corDestaque: CoresAquisio.primaria,
                 corFundoIcone: CoresAquisio.primariaClara,
-                icone: Icons.pending_actions_rounded,
+                iconeSvg: 'iconeSolicitacoes.svg',
                 aoTocar: () => _irParaSolicitacoes(status: 'aberto'),
               ),
             ),
@@ -865,7 +1147,7 @@ class _TelaInicioState extends State<TelaInicio> {
                 detalhe: 'Em cotação / compras',
                 corDestaque: CoresAquisio.sucesso,
                 corFundoIcone: CoresAquisio.sucessoFundo,
-                icone: Icons.verified_outlined,
+                iconeSvg: 'iconeAutorizarSol.svg',
                 aoTocar: () => _irParaSolicitacoes(status: 'autorizado'),
               ),
             ),
@@ -874,10 +1156,10 @@ class _TelaInicioState extends State<TelaInicio> {
               child: _cartaoIndicadorStatus(
                 rotulo: 'Concluídas',
                 valor: '$concluidas',
-                detalhe: 'Atendidas no setor',
+                detalhe: 'Atendidas no departamento',
                 corDestaque: CoresAquisio.textoSecundario,
                 corFundoIcone: CoresAquisio.superficieSuave,
-                icone: Icons.inventory_2_outlined,
+                iconeSvg: 'iconeProdutos.svg',
                 aoTocar: () => _irParaSolicitacoes(status: 'concluido'),
               ),
             ),
@@ -889,7 +1171,7 @@ class _TelaInicioState extends State<TelaInicio> {
                 detalhe: 'Fila sem conexão',
                 corDestaque: CoresAquisio.aviso,
                 corFundoIcone: CoresAquisio.avisoFundo,
-                icone: Icons.cloud_upload_outlined,
+                iconeSvg: 'iconeAtualizar.svg',
                 aoTocar: () => _irParaSolicitacoes(status: 'aguardando_envio'),
               ),
             ),
@@ -905,7 +1187,7 @@ class _TelaInicioState extends State<TelaInicio> {
     required String detalhe,
     required Color corDestaque,
     required Color corFundoIcone,
-    required IconData icone,
+    required String iconeSvg,
     required VoidCallback aoTocar,
   }) {
     return InkWell(
@@ -930,7 +1212,11 @@ class _TelaInicioState extends State<TelaInicio> {
                     color: corFundoIcone,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(icone, size: 18, color: corDestaque),
+                  child: _iconeSvg(
+                    iconeSvg,
+                    tamanho: 18,
+                    cor: corDestaque,
+                  ),
                 ),
                 const Icon(
                   Icons.chevron_right_rounded,
@@ -981,7 +1267,7 @@ class _TelaInicioState extends State<TelaInicio> {
             subtitulo:
                 '${_contarPorStatus('aberto')} solicitações abertas do departamento aguardam avaliação.',
             quantidade: _contarPorStatus('aberto'),
-            icone: Icons.fact_check_outlined,
+            iconeSvg: 'iconeAutorizarSol.svg',
             aoTocar: () => setState(() => _indiceAba = 3),
           ),
         if (_sessao.podeAutorizarSolicitacoes &&
@@ -990,9 +1276,10 @@ class _TelaInicioState extends State<TelaInicio> {
         if (_sessao.podeAutorizarOrdensCompra)
           _cartaoAtalhoPendencia(
             titulo: 'Autorização de Ordens de Compra',
-            subtitulo: '2 ordens montadas pelos compradores aguardam liberação para envio ao fornecedor.',
+            subtitulo:
+                '2 ordens montadas pelos compradores aguardam liberação para envio ao fornecedor.',
             quantidade: 2,
-            icone: Icons.receipt_long_outlined,
+            iconeSvg: 'iconeAutorizarOC.svg',
             aoTocar: () => setState(() => _indiceAba = 3),
           ),
       ],
@@ -1003,7 +1290,7 @@ class _TelaInicioState extends State<TelaInicio> {
     required String titulo,
     required String subtitulo,
     required int quantidade,
-    required IconData icone,
+    required String iconeSvg,
     required VoidCallback aoTocar,
   }) {
     return InkWell(
@@ -1025,7 +1312,11 @@ class _TelaInicioState extends State<TelaInicio> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: CoresAquisio.avisoBorda),
               ),
-              child: Icon(icone, size: 20, color: CoresAquisio.aviso),
+              child: _iconeSvg(
+                iconeSvg,
+                tamanho: 20,
+                cor: CoresAquisio.aviso,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1097,10 +1388,10 @@ class _TelaInicioState extends State<TelaInicio> {
                     : CoresAquisio.superficieSuave,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(
-                Icons.notifications_active_outlined,
-                size: 20,
-                color: _naoLidas > 0
+              child: _iconeSvg(
+                'iconeNotificacao.svg',
+                tamanho: 20,
+                cor: _naoLidas > 0
                     ? CoresAquisio.primaria
                     : CoresAquisio.textoSuave,
               ),
@@ -1146,7 +1437,7 @@ class _TelaInicioState extends State<TelaInicio> {
   }
 
   Widget _cartaoSolicitacoesRecentes() {
-    final recentes = _solicitacoesSetor.take(3).toList();
+    final recentes = _solicitacoesDepartamento.take(3).toList();
 
     return Container(
       decoration: BoxDecoration(
@@ -1170,9 +1461,7 @@ class _TelaInicioState extends State<TelaInicio> {
     final aguardaEnvio = sol.pendenteSincronizacao;
 
     return InkWell(
-      onTap: () => _irParaSolicitacoes(
-        status: aguardaEnvio ? 'aguardando_envio' : sol.status,
-      ),
+      onTap: () => _abrirDetalhesSolicitacao(sol),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
@@ -1208,6 +1497,148 @@ class _TelaInicioState extends State<TelaInicio> {
           ],
         ),
       ),
+    );
+  }
+
+  void _abrirDetalhesSolicitacao(Solicitacao sol) {
+    final codigo = sol.numero != null ? 'SOL #${sol.numero}' : 'Rascunho local';
+    final aguardaEnvio = sol.pendenteSincronizacao;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: CoresAquisio.superficie,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        codigo,
+                        style: const TextStyle(
+                          fontFamily: 'Montserrat',
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: CoresAquisio.texto,
+                        ),
+                      ),
+                    ),
+                    _pilulaStatus(aguardaEnvio ? 'aguardando_envio' : sol.status),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  sol.justificativa,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: CoresAquisio.textoSecundario,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Divider(height: 1, color: CoresAquisio.borda),
+                const SizedBox(height: 10),
+                Text(
+                  'Itens solicitados (${sol.itens.length})',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: CoresAquisio.textoSecundario,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final item in sol.itens) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: CoresAquisio.superficieCampo,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: CoresAquisio.borda),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.produto != null
+                                ? '${item.produto!.codigo} — ${item.produto!.nome}'
+                                : 'Produto #${item.produtoId}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: CoresAquisio.texto,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Qtd: ${item.quantidade % 1 == 0 ? item.quantidade.toInt() : item.quantidade}',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: CoresAquisio.primaria,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    if (sol.podeEditar) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _abrirEdicaoSolicitacao(sol);
+                          },
+                          icon: _iconeSvg(
+                            'iconeEditar.svg',
+                            tamanho: 14,
+                            cor: CoresAquisio.primaria,
+                          ),
+                          label: const Text('Editar'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          _abrirFormularioNovaSolicitacao(
+                            solicitacaoBaseRepeticao: sol,
+                          );
+                        },
+                        icon: _iconeSvg(
+                          'iconeAtualizar.svg',
+                          tamanho: 14,
+                          cor: Colors.white,
+                        ),
+                        label: const Text('Repetir solicitação'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: CoresAquisio.primaria,
+                          foregroundColor: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1300,17 +1731,13 @@ class _TelaInicioState extends State<TelaInicio> {
   }
 
   Widget _abaProdutosInicial() {
-    return _secaoEmConstrucao(
-      icone: Icons.inventory_2_outlined,
-      titulo: 'Catálogo de Produtos',
-      descricao: 'Pesquisa por código, nome ou descrição com busca aninhada por categoria, disponível também sem internet.',
-    );
+    return const TelaBuscaProdutos(incorporada: true);
   }
 
   Widget _abaSolicitacoesInicial() {
     final listaFiltrada = _filtroStatusSolicitacao == null
-        ? _solicitacoesSetor
-        : _solicitacoesSetor.where((s) {
+        ? _solicitacoesDepartamento
+        : _solicitacoesDepartamento.where((s) {
             if (_filtroStatusSolicitacao == 'aguardando_envio') {
               return s.pendenteSincronizacao;
             }
@@ -1324,7 +1751,7 @@ class _TelaInicioState extends State<TelaInicio> {
           children: [
             const Expanded(
               child: Text(
-                'Solicitações do Setor',
+                'Solicitações do Departamento',
                 style: TextStyle(
                   fontFamily: 'Montserrat',
                   fontSize: 18,
@@ -1339,6 +1766,29 @@ class _TelaInicioState extends State<TelaInicio> {
                     setState(() => _filtroStatusSolicitacao = null),
                 child: const Text('Limpar filtro'),
               ),
+            FilledButton.icon(
+              onPressed: _abrirFormularioNovaSolicitacao,
+              icon: _iconeSvg(
+                'iconeInserir.svg',
+                tamanho: 14,
+                cor: Colors.white,
+              ),
+              label: const Text(
+                'Nova',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: CoresAquisio.primaria,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -1374,9 +1824,10 @@ class _TelaInicioState extends State<TelaInicio> {
 
   Widget _abaAutorizacoesInicial() {
     return _secaoEmConstrucao(
-      icone: Icons.fact_check_outlined,
+      iconeSvg: 'iconeAutorizarSol.svg',
       titulo: 'Central de Autorizações',
-      descricao: 'Avaliação de solicitações abertas da equipe e liberação de ordens de compra antes do envio ao fornecedor.',
+      descricao:
+          'Avaliação de solicitações abertas da equipe e liberação de ordens de compra antes do envio ao fornecedor.',
     );
   }
 
@@ -1438,9 +1889,10 @@ class _TelaInicioState extends State<TelaInicio> {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(
-                  Icons.business_rounded,
-                  color: CoresAquisio.primaria,
+                leading: _iconeSvg(
+                  'iconeEmpresa.svg',
+                  tamanho: 20,
+                  cor: CoresAquisio.primaria,
                 ),
                 title: const Text(
                   'Trocar estabelecimento',
@@ -1455,9 +1907,10 @@ class _TelaInicioState extends State<TelaInicio> {
               ),
               const Divider(height: 1, color: CoresAquisio.borda),
               ListTile(
-                leading: const Icon(
-                  Icons.lock_reset_rounded,
-                  color: CoresAquisio.primaria,
+                leading: _iconeSvg(
+                  'iconeSenha.svg',
+                  tamanho: 20,
+                  cor: CoresAquisio.primaria,
                 ),
                 title: const Text(
                   'Trocar senha',
@@ -1478,9 +1931,10 @@ class _TelaInicioState extends State<TelaInicio> {
               ),
               const Divider(height: 1, color: CoresAquisio.borda),
               ListTile(
-                leading: const Icon(
-                  Icons.sync_rounded,
-                  color: CoresAquisio.primaria,
+                leading: _iconeSvg(
+                  'iconeAtualizar.svg',
+                  tamanho: 20,
+                  cor: CoresAquisio.primaria,
                 ),
                 title: const Text(
                   'Sincronizar manualmente',
@@ -1490,33 +1944,14 @@ class _TelaInicioState extends State<TelaInicio> {
                   'Última sincronização às ${_formatarHorario(_sessao.ultimaSincronizacao)}',
                   style: const TextStyle(fontSize: 12.5),
                 ),
-                onTap: _sincronizarAgora,
-              ),
-              const Divider(height: 1, color: CoresAquisio.borda),
-              SwitchListTile(
-                secondary: Icon(
-                  _semConexao ? Icons.wifi_off_rounded : Icons.wifi_rounded,
-                  color: _semConexao
-                      ? CoresAquisio.aviso
-                      : CoresAquisio.sucesso,
-                ),
-                title: const Text(
-                  'Modo sem conexão',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'Exibe a faixa de operação sem internet no topo',
-                  style: TextStyle(fontSize: 12.5),
-                ),
-                value: _semConexao,
-                activeThumbColor: CoresAquisio.aviso,
-                onChanged: (valor) => setState(() => _semConexao = valor),
+                onTap: () => _sincronizarAgora(),
               ),
               const Divider(height: 1, color: CoresAquisio.borda),
               ListTile(
-                leading: const Icon(
-                  Icons.logout_rounded,
-                  color: CoresAquisio.erro,
+                leading: _iconeSvg(
+                  'iconeSair.svg',
+                  tamanho: 20,
+                  cor: CoresAquisio.erro,
                 ),
                 title: const Text(
                   'Sair do aplicativo',
@@ -1568,7 +2003,7 @@ class _TelaInicioState extends State<TelaInicio> {
   }
 
   Widget _secaoEmConstrucao({
-    required IconData icone,
+    required String iconeSvg,
     required String titulo,
     required String descricao,
   }) {
@@ -1593,7 +2028,11 @@ class _TelaInicioState extends State<TelaInicio> {
                     color: CoresAquisio.primariaClara,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(icone, size: 28, color: CoresAquisio.primaria),
+                  child: _iconeSvg(
+                    iconeSvg,
+                    tamanho: 28,
+                    cor: CoresAquisio.primaria,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -1619,71 +2058,17 @@ class _TelaInicioState extends State<TelaInicio> {
                 const SizedBox(height: 18),
                 OutlinedButton.icon(
                   onPressed: () => setState(() => _indiceAba = 0),
-                  icon: const Icon(Icons.home_outlined, size: 18),
+                  icon: _iconeSvg(
+                    'iconeHouse.svg',
+                    tamanho: 16,
+                    cor: CoresAquisio.primaria,
+                  ),
                   label: const Text('Voltar ao Início'),
                 ),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _construirBarraNavegacao() {
-    final destinos = <NavigationDestination>[
-      const NavigationDestination(
-        icon: Icon(Icons.home_outlined),
-        selectedIcon: Icon(Icons.home_rounded, color: CoresAquisio.primaria),
-        label: 'Início',
-      ),
-      const NavigationDestination(
-        icon: Icon(Icons.inventory_2_outlined),
-        selectedIcon: Icon(
-          Icons.inventory_2_rounded,
-          color: CoresAquisio.primaria,
-        ),
-        label: 'Produtos',
-      ),
-      const NavigationDestination(
-        icon: Icon(Icons.assignment_outlined),
-        selectedIcon: Icon(
-          Icons.assignment_rounded,
-          color: CoresAquisio.primaria,
-        ),
-        label: 'Solicitações',
-      ),
-      if (_exibeAbaAutorizacoes)
-        const NavigationDestination(
-          icon: Icon(Icons.fact_check_outlined),
-          selectedIcon: Icon(
-            Icons.fact_check_rounded,
-            color: CoresAquisio.primaria,
-          ),
-          label: 'Autorizações',
-        ),
-      const NavigationDestination(
-        icon: Icon(Icons.person_outline_rounded),
-        selectedIcon: Icon(Icons.person_rounded, color: CoresAquisio.primaria),
-        label: 'Perfil',
-      ),
-    ];
-
-    final indiceSeguro = _indiceAba > _indiceAbaPerfil ? 0 : _indiceAba;
-
-    return Container(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: CoresAquisio.borda)),
-      ),
-      child: NavigationBar(
-        selectedIndex: indiceSeguro,
-        onDestinationSelected: (novoIndice) =>
-            setState(() => _indiceAba = novoIndice),
-        backgroundColor: CoresAquisio.superficie,
-        indicatorColor: CoresAquisio.primariaClara,
-        surfaceTintColor: Colors.transparent,
-        height: 66,
-        destinations: destinos,
       ),
     );
   }
