@@ -12,7 +12,9 @@ import '../estabelecimento/tela_selecao_estabelecimento.dart';
 import '../login/tela_login.dart';
 import '../produtos/tela_busca_produtos.dart';
 import '../recuperacao_senha/tela_alterar_senha.dart';
+import '../solicitacoes/tela_detalhe_solicitacao.dart';
 import '../solicitacoes/tela_formulario_solicitacao.dart';
+import '../solicitacoes/tela_solicitacoes.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/marca_aquisio.dart';
@@ -499,38 +501,6 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         backgroundColor: nova.pendenteSincronizacao
             ? CoresAquisio.aviso
             : CoresAquisio.sucesso,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  Future<void> _abrirEdicaoSolicitacao(Solicitacao solicitacao) async {
-    final editada = await Navigator.of(context).push<Solicitacao>(
-      MaterialPageRoute<Solicitacao>(
-        builder: (_) => TelaFormularioSolicitacao(
-          sessao: _sessao,
-          solicitacaoExistente: solicitacao,
-          semConexao: _semConexao,
-        ),
-      ),
-    );
-
-    if (editada == null || !mounted) return;
-
-    setState(() {
-      _solicitacoesDepartamento = _solicitacoesDepartamento.map((item) {
-        final mesmoId =
-            (solicitacao.idLocal != null &&
-                item.idLocal == solicitacao.idLocal) ||
-            (solicitacao.numero != null && item.numero == solicitacao.numero);
-        return mesmoId ? editada : item;
-      }).toList();
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Solicitação atualizada com sucesso.'),
-        backgroundColor: CoresAquisio.sucesso,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -1501,144 +1471,26 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   }
 
   void _abrirDetalhesSolicitacao(Solicitacao sol) {
-    final codigo = sol.numero != null ? 'SOL #${sol.numero}' : 'Rascunho local';
-    final aguardaEnvio = sol.pendenteSincronizacao;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: CoresAquisio.superficie,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TelaDetalheSolicitacao(
+          sessao: _sessao,
+          solicitacao: sol,
+          semConexao: _semConexao,
+          aoAtualizarSolicitacao: (atualizada) {
+            setState(() {
+              final idx = _solicitacoesDepartamento.indexWhere(
+                (s) =>
+                    (s.idLocal != null && s.idLocal == atualizada.idLocal) ||
+                    (s.idServidor != null && s.idServidor == atualizada.idServidor),
+              );
+              if (idx >= 0) {
+                _solicitacoesDepartamento[idx] = atualizada;
+              }
+            });
+          },
+        ),
       ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        codigo,
-                        style: const TextStyle(
-                          fontFamily: 'Montserrat',
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: CoresAquisio.texto,
-                        ),
-                      ),
-                    ),
-                    _pilulaStatus(aguardaEnvio ? 'aguardando_envio' : sol.status),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  sol.justificativa,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    color: CoresAquisio.textoSecundario,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Divider(height: 1, color: CoresAquisio.borda),
-                const SizedBox(height: 10),
-                Text(
-                  'Itens solicitados (${sol.itens.length})',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: CoresAquisio.textoSecundario,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (final item in sol.itens) ...[
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: CoresAquisio.superficieCampo,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: CoresAquisio.borda),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.produto != null
-                                ? '${item.produto!.codigo} — ${item.produto!.nome}'
-                                : 'Produto #${item.produtoId}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: CoresAquisio.texto,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Qtd: ${item.quantidade % 1 == 0 ? item.quantidade.toInt() : item.quantidade}',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: CoresAquisio.primaria,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    if (sol.podeEditar) ...[
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(ctx).pop();
-                            _abrirEdicaoSolicitacao(sol);
-                          },
-                          icon: _iconeSvg(
-                            'iconeEditar.svg',
-                            tamanho: 14,
-                            cor: CoresAquisio.primaria,
-                          ),
-                          label: const Text('Editar'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(ctx).pop();
-                          _abrirFormularioNovaSolicitacao(
-                            solicitacaoBaseRepeticao: sol,
-                          );
-                        },
-                        icon: _iconeSvg(
-                          'iconeAtualizar.svg',
-                          tamanho: 14,
-                          cor: Colors.white,
-                        ),
-                        label: const Text('Repetir solicitação'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: CoresAquisio.primaria,
-                          foregroundColor: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -1735,90 +1587,17 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   }
 
   Widget _abaSolicitacoesInicial() {
-    final listaFiltrada = _filtroStatusSolicitacao == null
-        ? _solicitacoesDepartamento
-        : _solicitacoesDepartamento.where((s) {
-            if (_filtroStatusSolicitacao == 'aguardando_envio') {
-              return s.pendenteSincronizacao;
-            }
-            return s.status == _filtroStatusSolicitacao;
-          }).toList();
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Solicitações do Departamento',
-                style: TextStyle(
-                  fontFamily: 'Montserrat',
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: CoresAquisio.texto,
-                ),
-              ),
-            ),
-            if (_filtroStatusSolicitacao != null)
-              TextButton(
-                onPressed: () =>
-                    setState(() => _filtroStatusSolicitacao = null),
-                child: const Text('Limpar filtro'),
-              ),
-            FilledButton.icon(
-              onPressed: _abrirFormularioNovaSolicitacao,
-              icon: _iconeSvg(
-                'iconeInserir.svg',
-                tamanho: 14,
-                cor: Colors.white,
-              ),
-              label: const Text(
-                'Nova',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: CoresAquisio.primaria,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(
-            color: CoresAquisio.superficie,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: CoresAquisio.borda),
-          ),
-          child: listaFiltrada.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(
-                    child: Text(
-                      'Nenhuma solicitação encontrada para este status.',
-                      style: TextStyle(color: CoresAquisio.textoSuave),
-                    ),
-                  ),
-                )
-              : Column(
-                  children: [
-                    for (int i = 0; i < listaFiltrada.length; i++) ...[
-                      if (i > 0)
-                        const Divider(height: 1, color: CoresAquisio.borda),
-                      _linhaSolicitacao(listaFiltrada[i]),
-                    ],
-                  ],
-                ),
-        ),
-      ],
+    return TelaSolicitacoes(
+      sessao: _sessao,
+      solicitacoes: _solicitacoesDepartamento,
+      statusInicial: _filtroStatusSolicitacao,
+      incorporada: true,
+      semConexao: _semConexao,
+      aoAtualizarLista: (novaLista) {
+        setState(() {
+          _solicitacoesDepartamento = novaLista;
+        });
+      },
     );
   }
 
