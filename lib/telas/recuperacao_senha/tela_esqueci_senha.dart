@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/auth_api_client.dart';
+import '../../repository/auth_repository.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/marca_aquisio.dart';
@@ -102,15 +104,24 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
       _erroGeral = null;
     });
 
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
+    final email = _emailController.text.trim();
+    try {
+      await AuthRepository.instance.solicitarRecuperacaoSenha(email);
+      if (!mounted) return;
 
-    setState(() {
-      _carregando = false;
-      _ultimoEmail = _emailController.text.trim();
-      _enviado = true;
-    });
-    _iniciarContagemReenvio();
+      setState(() {
+        _carregando = false;
+        _ultimoEmail = email;
+        _enviado = true;
+      });
+      _iniciarContagemReenvio();
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _erroGeral = e.message;
+      });
+    }
   }
 
   Future<void> _reenviarLink() async {
@@ -121,19 +132,27 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
       _erroGeral = null;
     });
 
-    await Future.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
+    try {
+      await AuthRepository.instance.solicitarRecuperacaoSenha(_ultimoEmail);
+      if (!mounted) return;
 
-    setState(() => _carregando = false);
-    _iniciarContagemReenvio();
+      setState(() => _carregando = false);
+      _iniciarContagemReenvio();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Nova solicitação de recuperação enviada.'),
-        backgroundColor: CoresAquisio.primaria,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nova solicitação de recuperação enviada.'),
+          backgroundColor: CoresAquisio.primaria,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _erroGeral = e.message;
+      });
+    }
   }
 
   void _abrirRedefinicaoSenha() {

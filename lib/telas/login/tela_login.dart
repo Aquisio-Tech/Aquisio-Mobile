@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/auth_api_client.dart';
 import '../../model/sessao.dart';
+import '../../repository/auth_repository.dart';
 import '../estabelecimento/tela_selecao_estabelecimento.dart';
 import '../inicio/tela_inicio.dart';
 import '../recuperacao_senha/tela_esqueci_senha.dart';
@@ -14,10 +16,14 @@ class TelaLogin extends StatefulWidget {
   const TelaLogin({
     super.key,
     this.estabelecimentosDisponiveis = OpcaoEstabelecimento.padrao,
+    this.authRepository,
   });
 
   /// Unidades vinculadas ao usuário para seleção após o login quando houver mais de uma.
   final List<OpcaoEstabelecimento> estabelecimentosDisponiveis;
+
+  /// Repositório de autenticação (permite injeção em testes automatizados).
+  final AuthRepository? authRepository;
 
   @override
   State<TelaLogin> createState() => _TelaLoginState();
@@ -32,6 +38,7 @@ class _TelaLoginState extends State<TelaLogin> {
   bool _manterConectado = false;
   bool _carregando = false;
   bool _acessoBloqueado = false;
+  bool _erroConexao = false;
   int? _tentativasRestantes;
   String? _mensagemAlerta;
 
@@ -73,43 +80,6 @@ class _TelaLoginState extends State<TelaLogin> {
     return null;
   }
 
-  Sessao _montarSessaoInicial(String email) {
-    final prefixo = email.split('@').first;
-    final partes = prefixo
-        .split(RegExp(r'[._-]+'))
-        .where((parte) => parte.isNotEmpty)
-        .map(
-          (parte) =>
-              parte[0].toUpperCase() + parte.substring(1).toLowerCase(),
-        )
-        .toList();
-    final nomeExibicao = partes.isEmpty ? 'Colaborador' : partes.join(' ');
-
-    final emailMin = email.toLowerCase();
-    final ehGerenteCompras = emailMin.contains('compras') &&
-        emailMin.contains('gerente');
-    final ehGerente = ehGerenteCompras || emailMin.contains('gerente');
-
-    return Sessao(
-      usuarioId: 1,
-      nome: nomeExibicao,
-      email: email,
-      perfil: ehGerente ? 'gerente' : 'usuario',
-      permissoes: [
-        'dashboard.view',
-        'produtos.view',
-        'solicitacoes.view',
-        if (ehGerente) 'solicitacoes.authorize',
-        if (ehGerenteCompras) 'ordens.authorize',
-      ],
-      empresaId: 1,
-      departamentoId: 10,
-      departamentoNome: ehGerenteCompras ? 'Compras' : 'Operações',
-      departamentoCodigo: ehGerenteCompras ? 'compras' : 'operacoes',
-      ultimaSincronizacao: DateTime.now(),
-    );
-  }
-
   Future<void> _entrar() async {
     FocusScope.of(context).unfocus();
 
@@ -122,56 +92,88 @@ class _TelaLoginState extends State<TelaLogin> {
       _carregando = true;
       _mensagemAlerta = null;
       _acessoBloqueado = false;
+      _erroConexao = false;
       _tentativasRestantes = null;
     });
 
-    await Future.delayed(const Duration(milliseconds: 500));
-
-    if (!mounted) return;
-    setState(() => _carregando = false);
-
+    final repositorio = widget.authRepository ?? AuthRepository.instance;
     final email = _emailController.text.trim();
-    final sessaoBase = _montarSessaoInicial(email);
-    final unidades = widget.estabelecimentosDisponiveis;
+    final senha = _senhaController.text;
 
-    if (unidades.length > 1) {
+    try {
+      final resultado = await repositorio.login(
+        email: email,
+        senha: senha,
+        manterConectado: _manterConectado,
+        estabelecimentosPadrao: widget.estabelecimentosDisponiveis,
+      );
+
+      if (!mounted) return;
+      setState(() => _carregando = false);
+
+      final sessaoBase = resultado.sessao;
+      final unidades = resultado.estabelecimentos;
+
+      if (unidades.length > 1) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => TelaSelecaoEstabelecimento(
+              sessao: sessaoBase,
+              estabelecimentos: unidades,
+            ),
+          ),
+        );
+        return;
+      }
+
+      final unica = unidades.firstOrNull;
+      final sessaoFinal = Sessao(
+        usuarioId: sessaoBase.usuarioId,
+        nome: sessaoBase.nome,
+        email: sessaoBase.email,
+        perfil: sessaoBase.perfil,
+        permissoes: sessaoBase.permissoes,
+        empresaId: sessaoBase.empresaId,
+        departamentoId: sessaoBase.departamentoId,
+        departamentoNome: sessaoBase.departamentoNome,
+        departamentoCodigo: sessaoBase.departamentoCodigo,
+        estabelecimentoId: sessaoBase.estabelecimentoId ?? unica?.id ?? 1,
+        estabelecimentoNome:
+            sessaoBase.estabelecimentoNome ??
+            unica?.nomeFormatado ??
+            '001 — Matriz Administrativa',
+        ultimaSincronizacao: sessaoBase.ultimaSincronizacao,
+      );
+
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => TelaSelecaoEstabelecimento(
-            sessao: sessaoBase,
-            estabelecimentos: unidades,
+          builder: (_) => TelaInicio(
+            sessao: sessaoFinal,
+            estabelecimentos: unidades.isEmpty
+                ? OpcaoEstabelecimento.padrao
+                : unidades,
           ),
         ),
       );
-      return;
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _acessoBloqueado = e.bloqueado;
+        _erroConexao = e.semConexao;
+        _tentativasRestantes = e.tentativasRestantes;
+        _mensagemAlerta = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _acessoBloqueado = false;
+        _erroConexao = true;
+        _mensagemAlerta =
+            'Ocorreu um erro inesperado ao comunicar com o servidor. Tente novamente.';
+      });
     }
-
-    final unica = unidades.firstOrNull;
-    final sessaoFinal = Sessao(
-      usuarioId: sessaoBase.usuarioId,
-      nome: sessaoBase.nome,
-      email: sessaoBase.email,
-      perfil: sessaoBase.perfil,
-      permissoes: sessaoBase.permissoes,
-      empresaId: sessaoBase.empresaId,
-      departamentoId: sessaoBase.departamentoId,
-      departamentoNome: sessaoBase.departamentoNome,
-      departamentoCodigo: sessaoBase.departamentoCodigo,
-      estabelecimentoId: unica?.id ?? 1,
-      estabelecimentoNome: unica?.nomeFormatado ?? '001 — Matriz Administrativa',
-      ultimaSincronizacao: sessaoBase.ultimaSincronizacao,
-    );
-
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => TelaInicio(
-          sessao: sessaoFinal,
-          estabelecimentos: unidades.isEmpty
-              ? OpcaoEstabelecimento.padrao
-              : unidades,
-        ),
-      ),
-    );
   }
 
   void _esqueciSenha() {
@@ -363,6 +365,8 @@ class _TelaLoginState extends State<TelaLogin> {
   Widget _blocoAlertaAutenticacao() {
     final titulo = _acessoBloqueado
         ? 'Acesso temporariamente bloqueado'
+        : _erroConexao
+        ? 'Falha de comunicação'
         : 'Credenciais inválidas';
     final complementoTentativas =
         !_acessoBloqueado &&

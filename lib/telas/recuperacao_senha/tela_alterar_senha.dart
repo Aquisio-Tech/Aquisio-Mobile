@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/auth_api_client.dart';
+import '../../repository/auth_repository.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/requisitos_senha.dart';
@@ -79,18 +81,34 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _carregando = true);
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
+    try {
+      await AuthRepository.instance.alterarSenha(
+        senhaAtual: _senhaAtualController.text,
+        novaSenha: _novaSenhaController.text,
+        confirmacao: _confirmacaoController.text,
+      );
+      if (!mounted) return;
 
-    setState(() => _carregando = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Senha alterada com sucesso!'),
-        backgroundColor: CoresAquisio.sucesso,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    Navigator.of(context).pop(true);
+      setState(() => _carregando = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Senha alterada com sucesso!'),
+          backgroundColor: CoresAquisio.sucesso,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      Navigator.of(context).pop(true);
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _carregando = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: CoresAquisio.erro,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override

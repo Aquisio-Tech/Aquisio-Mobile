@@ -4,10 +4,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/auth_api_client.dart';
+import '../../data/token_storage.dart';
 import '../../model/notificacao.dart';
+import '../../model/ordem_compra.dart';
 import '../../model/sessao.dart';
 import '../../model/solicitacao.dart';
 import '../../model/solicitacao_item.dart';
+import '../../repository/aquisio_repository.dart';
+import '../../repository/auth_repository.dart';
 import '../estabelecimento/tela_selecao_estabelecimento.dart';
 import '../login/tela_login.dart';
 import '../produtos/tela_busca_produtos.dart';
@@ -46,6 +51,8 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   late bool _semConexao;
   late List<Solicitacao> _solicitacoesDepartamento;
   late List<Notificacao> _notificacoes;
+  late List<OrdemCompra> _ordensCompra;
+  late List<OpcaoEstabelecimento> _estabelecimentos;
 
   int _indiceAba = 0;
   String? _filtroStatusSolicitacao;
@@ -58,8 +65,24 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _sessao = widget.sessao;
     _semConexao = widget.semConexaoInicial ?? false;
-    _solicitacoesDepartamento = _criarSolicitacoesIniciais(_sessao);
-    _notificacoes = _criarNotificacoesIniciais();
+    _estabelecimentos = List<OpcaoEstabelecimento>.from(widget.estabelecimentos);
+
+    if (AquisioRepository.instance.modoTesteOffline) {
+      _solicitacoesDepartamento = _criarSolicitacoesIniciais(_sessao);
+      _notificacoes = _criarNotificacoesIniciais();
+      _ordensCompra = _criarOrdensCompraIniciais();
+    } else {
+      _solicitacoesDepartamento = [];
+      _notificacoes = [];
+      _ordensCompra = [];
+      if (!_semConexao) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _sincronizarAgora(silencioso: true);
+          }
+        });
+      }
+    }
 
     if (widget.semConexaoInicial == null &&
         !Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -89,6 +112,8 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
 
   Future<bool> _possuiInternetAtiva() async {
     try {
+      final apiAtiva = await AquisioRepository.instance.verificarConexaoApi();
+      if (apiAtiva) return true;
       final resultado = await InternetAddress.lookup('example.com').timeout(
         const Duration(seconds: 3),
       );
@@ -313,6 +338,30 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     ];
   }
 
+  List<OrdemCompra> _criarOrdensCompraIniciais() {
+    final agora = DateTime.now();
+    return [
+      OrdemCompra(
+        id: 1,
+        numero: 501,
+        fornecedorNome: 'Tech Suprimentos Corporativos Ltda',
+        compradorNome: 'Comprador Responsável',
+        dataEmissao: agora.subtract(const Duration(days: 1)),
+        valorTotal: 4280.00,
+        status: 'aberto',
+      ),
+      OrdemCompra(
+        id: 2,
+        numero: 502,
+        fornecedorNome: 'Papelaria e Logística Integrada S/A',
+        compradorNome: 'Comprador Responsável',
+        dataEmissao: agora.subtract(const Duration(hours: 6)),
+        valorTotal: 1850.50,
+        status: 'aberto',
+      ),
+    ];
+  }
+
   bool get _exibeAbaAutorizacoes =>
       _sessao.podeAutorizarSolicitacoes || _sessao.podeAutorizarOrdensCompra;
 
@@ -324,13 +373,16 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   int get _aguardandoEnvio =>
       _solicitacoesDepartamento.where((s) => s.pendenteSincronizacao).length;
 
+  int get _ordensCompraPendentes =>
+      _ordensCompra.where((o) => o.status == 'aberto').length;
+
   int get _totalPendenciasAutorizacao {
     int total = 0;
     if (_sessao.podeAutorizarSolicitacoes) {
       total += _contarPorStatus('aberto');
     }
     if (_sessao.podeAutorizarOrdensCompra) {
-      total += 2;
+      total += _ordensCompraPendentes;
     }
     return total;
   }
@@ -364,7 +416,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   }
 
   Future<void> _sincronizarAgora({bool silencioso = false}) async {
-    if (_semConexao) {
+    if (_semConexao && AquisioRepository.instance.modoTesteOffline) {
       if (!silencioso) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -380,12 +432,85 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
 
     setState(() => _sincronizando = true);
-    await Future.delayed(const Duration(milliseconds: 650));
-    if (!mounted) return;
 
-    setState(() {
-      _sincronizando = false;
-      _sessao = Sessao(
+    if (AquisioRepository.instance.modoTesteOffline) {
+      await Future.delayed(const Duration(milliseconds: 650));
+      if (!mounted) return;
+
+      setState(() {
+        _sincronizando = false;
+        _sessao = Sessao(
+          usuarioId: _sessao.usuarioId,
+          nome: _sessao.nome,
+          email: _sessao.email,
+          perfil: _sessao.perfil,
+          permissoes: _sessao.permissoes,
+          empresaId: _sessao.empresaId,
+          departamentoId: _sessao.departamentoId,
+          departamentoNome: _sessao.departamentoNome,
+          departamentoCodigo: _sessao.departamentoCodigo,
+          estabelecimentoId: _sessao.estabelecimentoId,
+          estabelecimentoNome: _sessao.estabelecimentoNome,
+          ultimaSincronizacao: DateTime.now(),
+        );
+      });
+
+      if (!silencioso) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Dados sincronizados com o servidor.'),
+            backgroundColor: CoresAquisio.sucesso,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
+    try {
+      final pendentesLocais = _solicitacoesDepartamento
+          .where((s) => s.pendenteSincronizacao && s.idServidor == null)
+          .toList();
+
+      for (final pendente in pendentesLocais) {
+        try {
+          await AquisioRepository.instance.criarSolicitacao(
+            pendente,
+            usuarioSolicitanteId: _sessao.usuarioId,
+          );
+        } catch (_) {}
+      }
+
+      await AquisioRepository.instance.sincronizarCatalogo();
+      final solicitacoesRemotas =
+          await AquisioRepository.instance.listarSolicitacoes();
+      final notificacoesRemotas =
+          await AquisioRepository.instance.listarNotificacoes();
+
+      List<OpcaoEstabelecimento> estabsRemotos = _estabelecimentos;
+      try {
+        final listaEstabs =
+            await AquisioRepository.instance.listarEstabelecimentos();
+        if (listaEstabs.isNotEmpty) {
+          estabsRemotos = listaEstabs;
+        }
+      } catch (_) {}
+
+      List<OrdemCompra> ordensRemotas = _ordensCompra;
+      if (_sessao.podeAutorizarOrdensCompra ||
+          _sessao.perfil == 'comprador' ||
+          _sessao.perfil == 'gerente' ||
+          _sessao.perfil == 'administrador' ||
+          _sessao.perfil == 'superadmin') {
+        try {
+          ordensRemotas =
+              await AquisioRepository.instance.listarOrdensCompra();
+        } catch (_) {}
+      }
+
+      if (!mounted) return;
+
+      final sessaoAtualizada = Sessao(
         usuarioId: _sessao.usuarioId,
         nome: _sessao.nome,
         email: _sessao.email,
@@ -399,16 +524,62 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         estabelecimentoNome: _sessao.estabelecimentoNome,
         ultimaSincronizacao: DateTime.now(),
       );
-    });
+      await TokenStorage.instance.atualizarSessao(sessaoAtualizada);
+      if (!mounted) return;
 
-    if (!silencioso) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Dados sincronizados com o servidor.'),
-          backgroundColor: CoresAquisio.sucesso,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      setState(() {
+        _sincronizando = false;
+        _semConexao = false;
+        _sessao = sessaoAtualizada;
+        _solicitacoesDepartamento = solicitacoesRemotas;
+        _notificacoes = notificacoesRemotas;
+        _ordensCompra = ordensRemotas;
+        _estabelecimentos = estabsRemotos;
+      });
+
+      if (!silencioso) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Dados sincronizados com o servidor.'),
+            backgroundColor: CoresAquisio.sucesso,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sincronizando = false;
+        if (e.semConexao) {
+          _semConexao = true;
+        }
+      });
+      if (!silencioso) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.semConexao
+                  ? 'Sem conexão no momento. As pendências serão enviadas assim que a internet voltar.'
+                  : e.message,
+            ),
+            backgroundColor:
+                e.semConexao ? CoresAquisio.aviso : CoresAquisio.erro,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _sincronizando = false);
+      if (!silencioso) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível sincronizar os dados no momento.'),
+            backgroundColor: CoresAquisio.aviso,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     }
   }
 
@@ -417,7 +588,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       MaterialPageRoute<OpcaoEstabelecimento>(
         builder: (_) => TelaSelecaoEstabelecimento(
           sessao: _sessao,
-          estabelecimentos: widget.estabelecimentos,
+          estabelecimentos: _estabelecimentos,
           modoTroca: true,
         ),
       ),
@@ -425,22 +596,21 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
 
     if (escolhido == null || !mounted) return;
 
+    final sessaoAtualizada = await AuthRepository.instance
+        .selecionarEstabelecimento(
+          sessao: _sessao,
+          estabelecimento: escolhido,
+        );
+    if (!mounted) return;
+
     setState(() {
-      _sessao = Sessao(
-        usuarioId: _sessao.usuarioId,
-        nome: _sessao.nome,
-        email: _sessao.email,
-        perfil: _sessao.perfil,
-        permissoes: _sessao.permissoes,
-        empresaId: _sessao.empresaId,
-        departamentoId: _sessao.departamentoId,
-        departamentoNome: _sessao.departamentoNome,
-        departamentoCodigo: _sessao.departamentoCodigo,
-        estabelecimentoId: escolhido.id,
-        estabelecimentoNome: escolhido.nomeFormatado,
-        ultimaSincronizacao: DateTime.now(),
-      );
+      _sessao = sessaoAtualizada;
     });
+
+    if (!_semConexao && !AquisioRepository.instance.modoTesteOffline) {
+      await _sincronizarAgora(silencioso: true);
+    }
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -540,6 +710,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                         if (_naoLidas > 0)
                           TextButton(
                             onPressed: () {
+                              if (!_semConexao &&
+                                  !AquisioRepository.instance.modoTesteOffline) {
+                                AquisioRepository.instance
+                                    .marcarTodasNotificacoesLidas()
+                                    .ignore();
+                              }
                               setState(() {
                                 _notificacoes = _notificacoes
                                     .map(
@@ -565,58 +741,119 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                     ),
                     const Divider(color: CoresAquisio.borda),
                     const SizedBox(height: 6),
-                    for (final item in _notificacoes) ...[
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: item.lida
-                              ? CoresAquisio.superficieCampo
-                              : CoresAquisio.primariaClara,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: item.lida
-                                ? CoresAquisio.borda
-                                : CoresAquisio.infoBorda,
+                    if (_notificacoes.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          'Nenhuma notificação registrada até o momento.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: CoresAquisio.textoSuave,
                           ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    item.assunto,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: item.lida
-                                          ? FontWeight.w600
-                                          : FontWeight.w700,
-                                      color: CoresAquisio.texto,
-                                    ),
-                                  ),
-                                ),
-                                if (!item.lida)
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: const BoxDecoration(
-                                      color: CoresAquisio.primaria,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                              ],
+                      ),
+                    for (final item in _notificacoes) ...[
+                      InkWell(
+                        onTap: () {
+                          if (!item.lida) {
+                            if (!_semConexao &&
+                                !AquisioRepository.instance.modoTesteOffline) {
+                              AquisioRepository.instance
+                                  .marcarNotificacaoLida(item.id)
+                                  .ignore();
+                            }
+                            setState(() {
+                              _notificacoes = [
+                                for (final n in _notificacoes)
+                                  if (n.id == item.id)
+                                    Notificacao(
+                                      id: n.id,
+                                      assunto: n.assunto,
+                                      mensagem: n.mensagem,
+                                      categoria: n.categoria,
+                                      lida: true,
+                                      data: n.data,
+                                      dataLeitura: DateTime.now(),
+                                      referenciaTipo: n.referenciaTipo,
+                                      referenciaId: n.referenciaId,
+                                    )
+                                  else
+                                    n,
+                              ];
+                            });
+                            atualizarModal(() {});
+                          }
+
+                          final numRef =
+                              item.referenciaId ?? item.numeroDocumentoNoTexto;
+                          if (numRef != null) {
+                            final sol = _solicitacoesDepartamento
+                                .where(
+                                  (s) =>
+                                      s.numero == numRef ||
+                                      s.idServidor == numRef,
+                                )
+                                .firstOrNull;
+                            if (sol != null) {
+                              Navigator.of(ctx).pop();
+                              _abrirDetalhesSolicitacao(sol);
+                            }
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: item.lida
+                                ? CoresAquisio.superficieCampo
+                                : CoresAquisio.primariaClara,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: item.lida
+                                  ? CoresAquisio.borda
+                                  : CoresAquisio.infoBorda,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.mensagem,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: CoresAquisio.textoSecundario,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      item.assunto,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: item.lida
+                                            ? FontWeight.w600
+                                            : FontWeight.w700,
+                                        color: CoresAquisio.texto,
+                                      ),
+                                    ),
+                                  ),
+                                  if (!item.lida)
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: const BoxDecoration(
+                                        color: CoresAquisio.primaria,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                ],
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 4),
+                              Text(
+                                item.mensagem,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: CoresAquisio.textoSecundario,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -671,6 +908,9 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
 
     if (confirmar != true || !mounted) return;
+
+    await AuthRepository.instance.logout();
+    if (!mounted) return;
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const TelaLogin()),
@@ -1247,8 +1487,8 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           _cartaoAtalhoPendencia(
             titulo: 'Autorização de Ordens de Compra',
             subtitulo:
-                '2 ordens montadas pelos compradores aguardam liberação para envio ao fornecedor.',
-            quantidade: 2,
+                '$_ordensCompraPendentes ordens montadas pelos compradores aguardam liberação para envio ao fornecedor.',
+            quantidade: _ordensCompraPendentes,
             iconeSvg: 'iconeAutorizarOC.svg',
             aoTocar: () => setState(() => _indiceAba = 3),
           ),
@@ -1601,12 +1841,385 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _autorizarSolicitacaoDaFila(Solicitacao sol) async {
+    Solicitacao atualizada = Solicitacao(
+      idLocal: sol.idLocal,
+      idServidor: sol.idServidor,
+      numero: sol.numero,
+      departamentoId: sol.departamentoId,
+      solicitanteNome: sol.solicitanteNome,
+      justificativa: sol.justificativa,
+      status: 'autorizado',
+      dataAbertura: sol.dataAbertura,
+      dataAutorizacao: DateTime.now(),
+      autorizadoPor: _sessao.nome,
+      situacaoEnvio: 'sincronizado',
+      itens: sol.itens,
+    );
+
+    if (!_semConexao &&
+        !AquisioRepository.instance.modoTesteOffline &&
+        (sol.idServidor ?? sol.numero) != null) {
+      try {
+        atualizada = await AquisioRepository.instance.autorizarSolicitacao(
+          sol,
+          gerenteId: _sessao.usuarioId,
+        );
+      } on AuthApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: CoresAquisio.erro,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      final idx = _solicitacoesDepartamento.indexWhere(
+        (s) =>
+            (s.idLocal != null && s.idLocal == atualizada.idLocal) ||
+            (s.idServidor != null && s.idServidor == atualizada.idServidor),
+      );
+      if (idx >= 0) {
+        _solicitacoesDepartamento[idx] = atualizada;
+      }
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Solicitação SOL #${atualizada.numero ?? atualizada.idServidor} autorizada!',
+        ),
+        backgroundColor: CoresAquisio.sucesso,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _alternarAutorizacaoOrdemCompra(
+    OrdemCompra ordem,
+    String novoStatus,
+  ) async {
+    OrdemCompra atualizada = OrdemCompra(
+      id: ordem.id,
+      numero: ordem.numero,
+      fornecedorNome: ordem.fornecedorNome,
+      compradorNome: ordem.compradorNome,
+      dataEmissao: ordem.dataEmissao,
+      valorTotal: ordem.valorTotal,
+      status: novoStatus,
+      dataAutorizacao: novoStatus == 'autorizado' ? DateTime.now() : null,
+      itens: ordem.itens,
+    );
+
+    if (!_semConexao && !AquisioRepository.instance.modoTesteOffline) {
+      try {
+        atualizada = await AquisioRepository.instance
+            .atualizarStatusOrdemCompra(
+              ordem,
+              novoStatus: novoStatus,
+              aprovadorId: _sessao.usuarioId,
+            );
+      } on AuthApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: CoresAquisio.erro,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      final idx = _ordensCompra.indexWhere((o) => o.id == atualizada.id);
+      if (idx >= 0) {
+        _ordensCompra[idx] = atualizada;
+      }
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          novoStatus == 'autorizado'
+              ? 'Ordem de Compra OC #${atualizada.numero} autorizada!'
+              : 'Autorização da OC #${atualizada.numero} retirada.',
+        ),
+        backgroundColor: novoStatus == 'autorizado'
+            ? CoresAquisio.sucesso
+            : CoresAquisio.aviso,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   Widget _abaAutorizacoesInicial() {
-    return _secaoEmConstrucao(
-      iconeSvg: 'iconeAutorizarSol.svg',
-      titulo: 'Central de Autorizações',
-      descricao:
-          'Avaliação de solicitações abertas da equipe e liberação de ordens de compra antes do envio ao fornecedor.',
+    final solicitacoesAbertas = _solicitacoesDepartamento
+        .where((s) => s.status == 'aberto' && !s.pendenteSincronizacao)
+        .toList();
+
+    return RefreshIndicator(
+      color: CoresAquisio.primaria,
+      onRefresh: () => _sincronizarAgora(),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: CoresAquisio.superficie,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: CoresAquisio.borda),
+            ),
+            child: Row(
+              children: [
+                _iconeSvg(
+                  'iconeAutorizarSol.svg',
+                  tamanho: 20,
+                  cor: CoresAquisio.primaria,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Central de Autorizações',
+                        style: TextStyle(
+                          fontFamily: 'Montserrat',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: CoresAquisio.texto,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Avaliação de solicitações abertas da equipe e liberação de ordens de compra antes do envio ao fornecedor.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: CoresAquisio.textoSuave,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_sessao.podeAutorizarSolicitacoes) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'Solicitações Aguardando Autorização',
+              style: TextStyle(
+                fontFamily: 'Montserrat',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: CoresAquisio.texto,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (solicitacoesAbertas.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: CoresAquisio.superficie,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: CoresAquisio.borda),
+                ),
+                child: const Text(
+                  'Nenhuma solicitação aberta pendente de autorização.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: CoresAquisio.textoSuave,
+                  ),
+                ),
+              )
+            else
+              for (final sol in solicitacoesAbertas)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: CoresAquisio.superficie,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: CoresAquisio.borda),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'SOL #${sol.numero ?? sol.idServidor}',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: CoresAquisio.primaria,
+                            ),
+                          ),
+                          const Spacer(),
+                          _pilulaStatus(sol.status),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        sol.justificativa,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: CoresAquisio.texto,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Solicitante: ${sol.solicitanteNome} • ${sol.itens.length} item(ns)',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: CoresAquisio.textoSuave,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          OutlinedButton(
+                            onPressed: () => _abrirDetalhesSolicitacao(sol),
+                            child: const Text('Detalhes'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            key: Key(
+                              'botao_autorizar_sol_${sol.numero ?? sol.idServidor}',
+                            ),
+                            onPressed: () => _autorizarSolicitacaoDaFila(sol),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: CoresAquisio.sucesso,
+                            ),
+                            child: const Text('Autorizar'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+          ],
+          if (_sessao.podeAutorizarOrdensCompra) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'Ordens de Compra',
+              style: TextStyle(
+                fontFamily: 'Montserrat',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: CoresAquisio.texto,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (_ordensCompra.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: CoresAquisio.superficie,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: CoresAquisio.borda),
+                ),
+                child: const Text(
+                  'Nenhuma ordem de compra disponível no momento.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: CoresAquisio.textoSuave,
+                  ),
+                ),
+              )
+            else
+              for (final oc in _ordensCompra)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: CoresAquisio.superficie,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: CoresAquisio.borda),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'OC #${oc.numero}',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: CoresAquisio.primaria,
+                            ),
+                          ),
+                          const Spacer(),
+                          _pilulaStatus(oc.status),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        oc.fornecedorNome,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: CoresAquisio.texto,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Comprador: ${oc.compradorNome} • Total: R\$ ${oc.valorTotal.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: CoresAquisio.textoSuave,
+                        ),
+                      ),
+                      if (oc.podeAutorizar || oc.podeRetirarAutorizacao) ...[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: oc.podeAutorizar
+                              ? FilledButton(
+                                  key: Key('botao_autorizar_oc_${oc.numero}'),
+                                  onPressed: () =>
+                                      _alternarAutorizacaoOrdemCompra(
+                                        oc,
+                                        'autorizado',
+                                      ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: CoresAquisio.sucesso,
+                                  ),
+                                  child: const Text('Autorizar OC'),
+                                )
+                              : OutlinedButton(
+                                  key: Key(
+                                    'botao_retirar_autorizacao_oc_${oc.numero}',
+                                  ),
+                                  onPressed: () =>
+                                      _alternarAutorizacaoOrdemCompra(
+                                        oc,
+                                        'aberto',
+                                      ),
+                                  child: const Text('Retirar autorização'),
+                                ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1778,77 +2391,6 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _secaoEmConstrucao({
-    required String iconeSvg,
-    required String titulo,
-    required String descricao,
-  }) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: CoresAquisio.superficie,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: CoresAquisio.borda),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: CoresAquisio.primariaClara,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: _iconeSvg(
-                    iconeSvg,
-                    tamanho: 28,
-                    cor: CoresAquisio.primaria,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  titulo,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: 'Montserrat',
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: CoresAquisio.texto,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  descricao,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    height: 1.45,
-                    color: CoresAquisio.textoSuave,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                OutlinedButton.icon(
-                  onPressed: () => setState(() => _indiceAba = 0),
-                  icon: _iconeSvg(
-                    'iconeHouse.svg',
-                    tamanho: 16,
-                    cor: CoresAquisio.primaria,
-                  ),
-                  label: const Text('Voltar ao Início'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

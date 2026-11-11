@@ -1,17 +1,66 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/auth_api_client.dart';
 import '../../model/categoria.dart';
 import '../../model/produto.dart';
+import '../../repository/aquisio_repository.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 
-/// Catálogo padrão de categorias e produtos armazenado localmente para consulta
-/// sem internet e seleção de itens nas solicitações de compra.
+/// Catálogo de categorias e produtos armazenado localmente (atualizado pela API
+/// em `localhost:8090/api` e com fallback offline para consulta sem internet).
 class CatalogoProdutosPadrao {
   const CatalogoProdutosPadrao._();
 
-  /// Lista de categorias ativas do catálogo local.
+  static List<Categoria>? _categoriasSincronizadas;
+  static List<Produto>? _produtosSincronizados;
+  static List<int>? _idsRecentesSincronizados;
+
+  /// Categorias sincronizadas com a API (ou padrão offline).
+  static List<Categoria> get categoriasAtuais =>
+      _categoriasSincronizadas ?? categorias;
+
+  /// Produtos sincronizados com a API (ou padrão offline).
+  static List<Produto> get produtosAtuais =>
+      _produtosSincronizados ?? produtos;
+
+  /// IDs dos produtos solicitados recentemente pelo departamento.
+  static List<int> get idsRecentesAtuais =>
+      _idsRecentesSincronizados ??
+      (_produtosSincronizados != null
+          ? _produtosSincronizados!
+                .where((p) => p.status)
+                .take(3)
+                .map((p) => p.id)
+                .toList()
+          : idsRecentesPadrao);
+
+  /// Atualiza o cache local com os registros vindos da API.
+  static void atualizarCache({
+    List<Produto>? produtos,
+    List<Categoria>? categorias,
+    List<int>? idsRecentes,
+  }) {
+    if (produtos != null) {
+      _produtosSincronizados = List<Produto>.unmodifiable(produtos);
+    }
+    if (categorias != null) {
+      _categoriasSincronizadas = List<Categoria>.unmodifiable(categorias);
+    }
+    if (idsRecentes != null) {
+      _idsRecentesSincronizados = List<int>.unmodifiable(idsRecentes);
+    }
+  }
+
+  /// Restaura o catálogo para o estado inicial.
+  static void limparCache() {
+    _produtosSincronizados = null;
+    _categoriasSincronizadas = null;
+    _idsRecentesSincronizados = null;
+  }
+
+  /// Lista de categorias ativas do catálogo local padrão (fallback offline).
   static const List<Categoria> categorias = [
     Categoria(id: 1, nome: 'Informática e Periféricos'),
     Categoria(id: 2, nome: 'Material de Expediente'),
@@ -20,8 +69,7 @@ class CatalogoProdutosPadrao {
     Categoria(id: 5, nome: 'Copa e Limpeza'),
   ];
 
-  /// Catálogo local de produtos sincronizados (inclui item inativo para validação
-  /// de repetição de solicitação conforme regra do sistema).
+  /// Catálogo local padrão de produtos (fallback offline e testes).
   static const List<Produto> produtos = [
     Produto(
       id: 101,
@@ -108,8 +156,14 @@ class CatalogoProdutosPadrao {
   /// Identificadores dos produtos solicitados recentemente pelo departamento.
   static const List<int> idsRecentesPadrao = [103, 105, 101];
 
-  /// Busca um produto pelo ID no catálogo local (incluindo inativos).
+  /// Busca um produto pelo ID no catálogo sincronizado ou local (incluindo inativos).
   static Produto? buscarPorId(int id) {
+    final sincronizados = _produtosSincronizados;
+    if (sincronizados != null) {
+      for (final produto in sincronizados) {
+        if (produto.id == id) return produto;
+      }
+    }
     for (final produto in produtos) {
       if (produto.id == id) return produto;
     }
@@ -120,6 +174,7 @@ class CatalogoProdutosPadrao {
 /// Tela e componente de busca de produtos com busca aninhada por categoria.
 ///
 /// Segue o comportamento do `LookupModal` do sistema web:
+/// - Sincroniza produtos (`GET /api/produtos`) e categorias (`GET /api/categorias`) da API;
 /// - Filtragem em tempo real por código, nome ou descrição a cada letra digitada;
 /// - Exibição dos produtos solicitados recentemente no topo antes de digitar;
 /// - Busca aninhada (Nível 2) para pesquisar e escolher uma `Categoria` sem
@@ -130,9 +185,9 @@ class TelaBuscaProdutos extends StatefulWidget {
     super.key,
     this.modoSelecao = false,
     this.incorporada = false,
-    this.produtos = CatalogoProdutosPadrao.produtos,
-    this.categorias = CatalogoProdutosPadrao.categorias,
-    this.idsRecentes = CatalogoProdutosPadrao.idsRecentesPadrao,
+    this.produtos,
+    this.categorias,
+    this.idsRecentes,
     this.aoSelecionarProduto,
   });
 
@@ -142,14 +197,14 @@ class TelaBuscaProdutos extends StatefulWidget {
   /// Quando `true`, renderiza apenas o conteúdo interno (para uso na aba Produtos).
   final bool incorporada;
 
-  /// Catálogo local de produtos disponíveis para consulta.
-  final List<Produto> produtos;
+  /// Catálogo customizado de produtos (quando omitido, usa os dados sincronizados da API).
+  final List<Produto>? produtos;
 
-  /// Catálogo local de categorias para a busca aninhada.
-  final List<Categoria> categorias;
+  /// Catálogo customizado de categorias para a busca aninhada.
+  final List<Categoria>? categorias;
 
   /// IDs dos produtos solicitados recentemente que aparecem no topo antes da digitação.
-  final List<int> idsRecentes;
+  final List<int>? idsRecentes;
 
   /// Callback opcional acionado ao escolher um produto.
   final ValueChanged<Produto>? aoSelecionarProduto;
@@ -162,8 +217,14 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
   final _buscaProdutoCtrl = TextEditingController();
   final _buscaCategoriaCtrl = TextEditingController();
 
+  late List<Produto> _catalogoProdutos;
+  late List<Categoria> _catalogoCategorias;
+  late List<int> _idsRecentes;
+
   Categoria? _categoriaSelecionada;
   bool _buscandoCategoria = false;
+  bool _carregandoApi = false;
+  String? _erroSincronizacao;
 
   static const _sombraPainel = [
     BoxShadow(
@@ -172,6 +233,70 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
       offset: Offset(0, 1),
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _catalogoProdutos = widget.produtos ?? CatalogoProdutosPadrao.produtosAtuais;
+    _catalogoCategorias =
+        widget.categorias ?? CatalogoProdutosPadrao.categoriasAtuais;
+    _idsRecentes = widget.idsRecentes ?? CatalogoProdutosPadrao.idsRecentesAtuais;
+
+    if (widget.produtos == null &&
+        widget.categorias == null &&
+        !AquisioRepository.instance.modoTesteOffline) {
+      _sincronizarCatalogoDaApi();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant TelaBuscaProdutos oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.produtos != oldWidget.produtos) {
+      _catalogoProdutos =
+          widget.produtos ?? CatalogoProdutosPadrao.produtosAtuais;
+    }
+    if (widget.categorias != oldWidget.categorias) {
+      _catalogoCategorias =
+          widget.categorias ?? CatalogoProdutosPadrao.categoriasAtuais;
+    }
+    if (widget.idsRecentes != oldWidget.idsRecentes) {
+      _idsRecentes =
+          widget.idsRecentes ?? CatalogoProdutosPadrao.idsRecentesAtuais;
+    }
+  }
+
+  Future<void> _sincronizarCatalogoDaApi() async {
+    if (_carregandoApi) return;
+    setState(() {
+      _carregandoApi = true;
+      _erroSincronizacao = null;
+    });
+
+    try {
+      final resultado = await AquisioRepository.instance.sincronizarCatalogo();
+      if (!mounted) return;
+      setState(() {
+        _catalogoProdutos = resultado.produtos;
+        _catalogoCategorias = resultado.categorias;
+        _idsRecentes = CatalogoProdutosPadrao.idsRecentesAtuais;
+        _carregandoApi = false;
+      });
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _carregandoApi = false;
+        _erroSincronizacao = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _carregandoApi = false;
+        _erroSincronizacao =
+            'Não foi possível atualizar os produtos da API no momento.';
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -183,7 +308,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
   /// Produtos ativos filtrados pelo termo digitado e pela categoria escolhida.
   List<Produto> get _produtosFiltrados {
     final termo = _buscaProdutoCtrl.text.trim().toLowerCase();
-    return widget.produtos.where((produto) {
+    return _catalogoProdutos.where((produto) {
       // Apenas produtos ativos ficam disponíveis para novos pedidos.
       if (!produto.status) return false;
 
@@ -206,11 +331,11 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
   /// Produtos solicitados recentemente (exibidos antes de digitar ou filtrar).
   List<Produto> get _produtosRecentes {
     final mapa = {
-      for (final p in widget.produtos)
+      for (final p in _catalogoProdutos)
         if (p.status) p.id: p,
     };
     return [
-      for (final id in widget.idsRecentes)
+      for (final id in _idsRecentes)
         if (mapa.containsKey(id)) mapa[id]!,
     ];
   }
@@ -218,7 +343,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
   /// Categorias ativas filtradas pelo termo digitado no nível aninhado.
   List<Categoria> get _categoriasFiltradas {
     final termo = _buscaCategoriaCtrl.text.trim().toLowerCase();
-    return widget.categorias.where((cat) {
+    return _catalogoCategorias.where((cat) {
       if (!cat.status) return false;
       if (termo.isEmpty) return true;
       return cat.nome.toLowerCase().contains(termo) ||
@@ -399,21 +524,65 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     final filtrados = _produtosFiltrados;
     final recentes = _produtosRecentes;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (widget.incorporada) ...[
-          _cabecalhoAbaProdutos(),
+    return RefreshIndicator(
+      color: CoresAquisio.primaria,
+      onRefresh: _sincronizarCatalogoDaApi,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (widget.incorporada) ...[
+            _cabecalhoAbaProdutos(),
+            const SizedBox(height: 14),
+          ],
+          if (_carregandoApi) ...[
+            const LinearProgressIndicator(
+              minHeight: 3,
+              color: CoresAquisio.primaria,
+              backgroundColor: CoresAquisio.primariaClara,
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (_erroSincronizacao != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: CoresAquisio.avisoFundo,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: CoresAquisio.avisoBorda),
+              ),
+              child: Row(
+                children: [
+                  _iconeSvg(
+                    'iconeAlerta.svg',
+                    tamanho: 16,
+                    cor: CoresAquisio.aviso,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _erroSincronizacao!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: CoresAquisio.aviso,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          _painelFiltrosProdutos(possuiFiltroAtivo),
           const SizedBox(height: 14),
+          if (!possuiFiltroAtivo && recentes.isNotEmpty) ...[
+            _secaoRecentes(recentes),
+            const SizedBox(height: 14),
+          ],
+          _painelResultadosProdutos(filtrados),
         ],
-        _painelFiltrosProdutos(possuiFiltroAtivo),
-        const SizedBox(height: 14),
-        if (!possuiFiltroAtivo && recentes.isNotEmpty) ...[
-          _secaoRecentes(recentes),
-          const SizedBox(height: 14),
-        ],
-        _painelResultadosProdutos(filtrados),
-      ],
+      ),
     );
   }
 
@@ -449,13 +618,23 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'Consulta local por código, nome, descrição e busca aninhada por categoria.',
+                  'Consulta por código, nome, descrição e busca aninhada por categoria.',
                   style: TextStyle(
                     fontSize: 12.5,
                     color: CoresAquisio.textoSuave,
                   ),
                 ),
               ],
+            ),
+          ),
+          IconButton(
+            key: const Key('botao_atualizar_catalogo_produtos'),
+            tooltip: 'Sincronizar com a API',
+            onPressed: _carregandoApi ? null : _sincronizarCatalogoDaApi,
+            icon: _iconeSvg(
+              'iconeAtualizar.svg',
+              tamanho: 18,
+              cor: _carregandoApi ? CoresAquisio.dica : CoresAquisio.primaria,
             ),
           ),
         ],

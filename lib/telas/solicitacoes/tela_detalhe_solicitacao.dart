@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/auth_api_client.dart';
 import '../../model/sessao.dart';
 import '../../model/solicitacao.dart';
 import '../../model/solicitacao_item.dart';
+import '../../repository/aquisio_repository.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import 'tela_formulario_solicitacao.dart';
@@ -242,6 +244,29 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       itens: novosItens,
     );
 
+    if (!widget.semConexao &&
+        !AquisioRepository.instance.modoTesteOffline &&
+        (_solicitacao.idServidor ?? _solicitacao.numero) != null) {
+      final idServidor = (_solicitacao.idServidor ?? _solicitacao.numero)!;
+      final itensAtivos = novosItens
+          .where((i) => i.status != 'cancelado')
+          .map((i) => i.toApiMap())
+          .toList();
+      if (itensAtivos.isNotEmpty) {
+        try {
+          await AquisioRepository.instance.atualizarSolicitacao(
+            idServidor,
+            {
+              'justificativa': _solicitacao.justificativa,
+              'itens': itensAtivos,
+            },
+            rascunho: atualizada,
+          );
+        } catch (_) {}
+      }
+    }
+
+    if (!mounted) return;
     setState(() => _solicitacao = atualizada);
     widget.aoAtualizarSolicitacao?.call(atualizada);
 
@@ -343,7 +368,8 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
 
     if (cancelou != true || !mounted) return;
 
-    final atualizada = Solicitacao(
+    final motivo = motivoCtrl.text.trim();
+    var atualizada = Solicitacao(
       idLocal: _solicitacao.idLocal,
       idServidor: _solicitacao.idServidor,
       numero: _solicitacao.numero,
@@ -354,7 +380,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       dataAbertura: _solicitacao.dataAbertura,
       dataAutorizacao: _solicitacao.dataAutorizacao,
       autorizadoPor: _solicitacao.autorizadoPor,
-      motivoCancelamento: motivoCtrl.text.trim(),
+      motivoCancelamento: motivo,
       situacaoEnvio: _solicitacao.situacaoEnvio,
       itens: [
         for (final item in _solicitacao.itens)
@@ -372,6 +398,29 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       ],
     );
 
+    if (!widget.semConexao &&
+        !AquisioRepository.instance.modoTesteOffline &&
+        (_solicitacao.idServidor ?? _solicitacao.numero) != null) {
+      try {
+        atualizada = await AquisioRepository.instance.cancelarSolicitacao(
+          _solicitacao,
+          motivo: motivo,
+        );
+      } on AuthApiException catch (e) {
+        if (!e.semConexao && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.message),
+              backgroundColor: CoresAquisio.erro,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
     setState(() => _solicitacao = atualizada);
     widget.aoAtualizarSolicitacao?.call(atualizada);
 
@@ -379,6 +428,57 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       const SnackBar(
         content: Text('Solicitação cancelada.'),
         backgroundColor: CoresAquisio.erro,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _autorizarSolicitacao() async {
+    Solicitacao atualizada = Solicitacao(
+      idLocal: _solicitacao.idLocal,
+      idServidor: _solicitacao.idServidor,
+      numero: _solicitacao.numero,
+      departamentoId: _solicitacao.departamentoId,
+      solicitanteNome: _solicitacao.solicitanteNome,
+      justificativa: _solicitacao.justificativa,
+      status: 'autorizado',
+      dataAbertura: _solicitacao.dataAbertura,
+      dataAutorizacao: DateTime.now(),
+      autorizadoPor: widget.sessao.nome,
+      motivoCancelamento: _solicitacao.motivoCancelamento,
+      situacaoEnvio: 'sincronizado',
+      itens: _solicitacao.itens,
+    );
+
+    if (!widget.semConexao &&
+        !AquisioRepository.instance.modoTesteOffline &&
+        (_solicitacao.idServidor ?? _solicitacao.numero) != null) {
+      try {
+        atualizada = await AquisioRepository.instance.autorizarSolicitacao(
+          _solicitacao,
+          gerenteId: widget.sessao.usuarioId,
+        );
+      } on AuthApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: CoresAquisio.erro,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    setState(() => _solicitacao = atualizada);
+    widget.aoAtualizarSolicitacao?.call(atualizada);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Solicitação autorizada com sucesso.'),
+        backgroundColor: CoresAquisio.sucesso,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -754,6 +854,30 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (sol.podeEditar && widget.sessao.podeAutorizarSolicitacoes) ...[
+          FilledButton.icon(
+            key: const Key('botao_detalhe_autorizar_solicitacao'),
+            onPressed: _autorizarSolicitacao,
+            icon: _iconeSvg(
+              'iconeAutorizarSol.svg',
+              tamanho: 16,
+              cor: Colors.white,
+            ),
+            label: const Text(
+              'Autorizar Solicitação',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: CoresAquisio.sucesso,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         if (sol.podeEditar) ...[
           FilledButton.icon(
             key: const Key('botao_detalhe_editar_solicitacao'),

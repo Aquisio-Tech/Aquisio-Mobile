@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/auth_api_client.dart';
+import '../../repository/auth_repository.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/marca_aquisio.dart';
@@ -98,13 +100,29 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _carregando = true);
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
+    try {
+      await AuthRepository.instance.redefinirSenha(
+        token: widget.token ?? '',
+        novaSenha: _novaSenhaController.text,
+        confirmacao: _confirmacaoController.text,
+      );
+      if (!mounted) return;
 
-    setState(() {
-      _carregando = false;
-      _estado = _EstadoRedefinicao.concluido;
-    });
+      setState(() {
+        _carregando = false;
+        _estado = _EstadoRedefinicao.concluido;
+      });
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        if (e.statusCode == 400 || e.statusCode == 404 || e.statusCode == 410) {
+          _estado = _EstadoRedefinicao.invalido;
+        } else {
+          _erroGeral = e.message;
+        }
+      });
+    }
   }
 
   void _voltarParaLogin() {

@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aquisio_mobile/data/auth_api_client.dart';
 import 'package:aquisio_mobile/main.dart';
 import 'package:aquisio_mobile/model/sessao.dart';
 import 'package:aquisio_mobile/model/solicitacao.dart';
 import 'package:aquisio_mobile/model/solicitacao_item.dart';
+import 'package:aquisio_mobile/repository/aquisio_repository.dart';
+import 'package:aquisio_mobile/repository/auth_repository.dart';
+import 'package:aquisio_mobile/telas/login/tela_login.dart';
 import 'package:aquisio_mobile/telas/produtos/tela_busca_produtos.dart';
 import 'package:aquisio_mobile/telas/solicitacoes/tela_detalhe_solicitacao.dart';
 import 'package:aquisio_mobile/telas/solicitacoes/tela_formulario_solicitacao.dart';
 import 'package:aquisio_mobile/telas/solicitacoes/tela_solicitacoes.dart';
+import 'package:aquisio_mobile/telas/tema/tema.dart';
 
 Future<void> _tocarEm(WidgetTester tester, Finder alvo) async {
   await tester.ensureVisible(alvo);
@@ -456,6 +461,245 @@ void main() {
       expect(find.byKey(const Key('botao_detalhe_editar_solicitacao')), findsOneWidget);
       expect(find.byKey(const Key('botao_detalhe_repetir_solicitacao')), findsOneWidget);
       expect(find.byKey(const Key('botao_detalhe_cancelar_solicitacao')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'integração da API de login: autentica via /auth/login, carrega /auth/contextos e exibe alerta em 401/423',
+    (tester) async {
+      int tentativa = 0;
+
+      final apiClient = AuthApiClient(
+        candidateBaseUrls: const ['http://localhost:8090/api'],
+        transport: (method, uri, headers, body) async {
+          if (uri.path.endsWith('/auth/login')) {
+            expect(headers['X-Aquisio-Auth'], equals('token'));
+            tentativa++;
+            if (tentativa == 1) {
+              return const ApiResponse(
+                statusCode: 401,
+                body: {
+                  'message': 'E-mail ou senha inválidos.',
+                  'bloqueado': false,
+                },
+              );
+            }
+            if (tentativa == 2) {
+              return const ApiResponse(
+                statusCode: 423,
+                body: {
+                  'message':
+                      'Limite de tentativas excedido. Seu acesso foi temporariamente bloqueado.',
+                  'bloqueado': true,
+                },
+              );
+            }
+            return const ApiResponse(
+              statusCode: 200,
+              body: {
+                'message': 'Login realizado com sucesso.',
+                'token': 'sanctum-token-123',
+                'token_type': 'Bearer',
+                'permissions': [
+                  'dashboard.view',
+                  'produtos.view',
+                  'solicitacoes.view',
+                  'solicitacoes.authorize',
+                ],
+                'usuario': {
+                  'id': 7,
+                  'nome': 'Mariana Souza',
+                  'email': 'mariana.gerente@aquisio.com',
+                  'perfil': 'gerente',
+                  'empresa_id': 1,
+                  'departamento_id': 2,
+                  'departamento': {
+                    'id': 2,
+                    'codigo': 'COM',
+                    'nome': 'Compras',
+                  },
+                },
+              },
+            );
+          }
+
+          if (uri.path.endsWith('/auth/contextos')) {
+            expect(headers['Authorization'], equals('Bearer sanctum-token-123'));
+            return const ApiResponse(
+              statusCode: 200,
+              body: {
+                'data': [
+                  {
+                    'id': 1,
+                    'razao_social': 'AQUISIO LTDA',
+                    'estabelecimentos': [
+                      {
+                        'id': 1,
+                        'codigo': 'MATRIZ',
+                        'nome': 'Matriz',
+                        'cnpj': '00000000000191',
+                        'matriz': true,
+                        'endereco': {
+                          'cidade': 'São Paulo',
+                          'estado': 'SP',
+                        },
+                      },
+                    ],
+                  },
+                ],
+                'contexto': {
+                  'empresa_id': 1,
+                  'estabelecimento_id': 1,
+                },
+              },
+            );
+          }
+
+          return const ApiResponse(statusCode: 200, body: {});
+        },
+      );
+
+      final repositorio = AuthRepository(
+        apiClient: apiClient,
+        modoTesteOffline: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: TelaLogin(authRepository: repositorio),
+        ),
+      );
+
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'mariana.gerente@aquisio.com',
+      );
+      await tester.enterText(find.byType(TextFormField).last, 'SenhaErrada');
+
+      // 1ª tentativa: 401 Credenciais inválidas
+      await _tocarEm(tester, find.text('Entrar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Credenciais inválidas'), findsOneWidget);
+      expect(find.text('E-mail ou senha inválidos.'), findsOneWidget);
+
+      // 2ª tentativa: 423 Acesso bloqueado
+      await _tocarEm(tester, find.text('Entrar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Acesso temporariamente bloqueado'), findsOneWidget);
+
+      // 3ª tentativa: 200 OK com 1 estabelecimento -> vai direto para TelaInicio
+      await _tocarEm(tester, find.text('Entrar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Olá, Mariana'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'TelaBuscaProdutos e AquisioRepository carregam produtos, categorias e solicitacoes da API em localhost',
+    (tester) async {
+      final repoAnterior = AquisioRepository.instance;
+      addTearDown(() {
+        AquisioRepository.instance = repoAnterior;
+        CatalogoProdutosPadrao.limparCache();
+      });
+
+      final apiClient = AuthApiClient(
+        candidateBaseUrls: const ['http://localhost:8090/api'],
+        transport: (method, uri, headers, body) async {
+          if (uri.path.endsWith('/categorias')) {
+            return const ApiResponse(
+              statusCode: 200,
+              body: {
+                'data': [
+                  {'id': 10, 'nome': 'Informática & TI', 'status': true},
+                  {'id': 20, 'nome': 'Mobiliário Corporativo', 'status': true},
+                ],
+              },
+            );
+          }
+
+          if (uri.path.endsWith('/produtos')) {
+            return const ApiResponse(
+              statusCode: 200,
+              body: {
+                'data': [
+                  {
+                    'id': 501,
+                    'codigo': 'P-0001',
+                    'nome': 'Dell G15 ULTRA 7',
+                    'descricao': 'Notebook de alta performance',
+                    'categoria_id': 10,
+                    'status': true,
+                    'categoria': {'id': 10, 'nome': 'Informática & TI'},
+                    'unidades': [
+                      {
+                        'principal': true,
+                        'unidade_medida': {'sigla': 'UN'},
+                      },
+                    ],
+                  },
+                ],
+              },
+            );
+          }
+
+          if (method == 'POST' && uri.path.endsWith('/solicitacoes')) {
+            return ApiResponse(
+              statusCode: 201,
+              body: {
+                'data': {
+                  'id': 77,
+                  'numero': 77,
+                  'departamento_solicitante_id':
+                      body?['departamento_solicitante_id'] ?? 1,
+                  'solicitante_nome': 'Matheus Vieira',
+                  'justificativa': body?['justificativa'] ?? '',
+                  'status': 'aberto',
+                  'criado_em': '2026-11-11T10:00:00Z',
+                  'itens': [
+                    {
+                      'id': 901,
+                      'produto_id': 501,
+                      'produto_codigo': 'P-0001',
+                      'produto_nome': 'Dell G15 ULTRA 7',
+                      'unidade_sigla': 'UN',
+                      'quantidade': 2,
+                    },
+                  ],
+                },
+              },
+            );
+          }
+
+          return const ApiResponse(statusCode: 200, body: {'data': []});
+        },
+      );
+
+      AquisioRepository.instance = AquisioRepository(
+        apiClient: apiClient,
+        modoTesteOffline: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: const TelaBuscaProdutos(modoSelecao: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Produto vindo da API em localhost deve estar visível.
+      expect(find.text('Dell G15 ULTRA 7'), findsWidgets);
+      expect(find.text('Informática & TI'), findsWidgets);
+
+      // Abre busca aninhada de categorias e verifica categorias da API.
+      await _tocarEm(tester, find.byKey(const Key('botao_abrir_busca_categoria')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mobiliário Corporativo'), findsOneWidget);
+      await _tocarEm(tester, find.byKey(const Key('categoria_item_10')));
+      await tester.pumpAndSettle();
+      expect(find.text('Dell G15 ULTRA 7'), findsWidgets);
     },
   );
 }

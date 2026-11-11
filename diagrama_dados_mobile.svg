@@ -1,0 +1,669 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 1180" width="1640" height="1180" font-family="'Segoe UI', 'Montserrat', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <!-- Sombra suave dos cartões -->
+    <filter id="cardShadow" x="-5%" y="-5%" width="110%" height="112%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0F172A" flood-opacity="0.07"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.04"/>
+    </filter>
+
+    <!-- Padrão quadriculado sutil estilo AQUISIO -->
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#94A3B8" stroke-width="0.6" stroke-opacity="0.22"/>
+    </pattern>
+
+    <!-- Gradiente cabeçalho principal (Azul AQUISIO) -->
+    <linearGradient id="headerBlue" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1E40AF"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+
+    <!-- Gradiente cabeçalho Catálogo (Teal/Ciano) -->
+    <linearGradient id="headerTeal" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+
+    <!-- Gradiente cabeçalho Ordens (Índigo) -->
+    <linearGradient id="headerIndigo" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+
+    <!-- Gradiente cabeçalho Infra/Sync (Slate/Âmbar) -->
+    <linearGradient id="headerSlate" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+
+    <linearGradient id="headerAmber" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B45309"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Fundo geral -->
+  <rect width="1640" height="1180" fill="#F8FAFC"/>
+  <rect width="1640" height="1180" fill="url(#grid)"/>
+
+  <!-- ==================== CABEÇALHO DO DIAGRAMA ==================== -->
+  <g transform="translate(40, 26)">
+    <rect width="1560" height="74" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" filter="url(#cardShadow)"/>
+    <rect x="0" y="0" width="10" height="74" rx="5" fill="#1E40AF"/>
+    <text x="30" y="34" font-size="22" font-weight="800" fill="#0F172A" letter-spacing="0.3">AQUISIO MOBILE — DIAGRAMA DE DADOS LOCAL (SQLite / Flutter)</text>
+    <text x="30" y="56" font-size="13.5" font-weight="500" fill="#64748B">Modelo Offline-First Desnormalizado (9 Tabelas) • Diferenciado do banco relacional completo do Backend PHP (SCOPI-6P)</text>
+
+    <!-- Legenda de Badges no topo direito -->
+    <g transform="translate(1110, 22)">
+      <rect x="0" y="0" width="34" height="20" rx="5" fill="#DBEAFE" stroke="#93C5FD"/>
+      <text x="17" y="14" font-size="11" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="42" y="14" font-size="12" font-weight="600" fill="#334155">Chave Primária</text>
+
+      <rect x="145" y="0" width="34" height="20" rx="5" fill="#FEF3C7" stroke="#FCD34D"/>
+      <text x="162" y="14" font-size="11" font-weight="700" fill="#B45309" text-anchor="middle">FK</text>
+      <text x="187" y="14" font-size="12" font-weight="600" fill="#334155">Chave Estrangeira</text>
+
+      <rect x="305" y="0" width="34" height="20" rx="5" fill="#F3E8FF" stroke="#D8B4FE"/>
+      <text x="322" y="14" font-size="11" font-weight="700" fill="#7E22CE" text-anchor="middle">UK</text>
+      <text x="347" y="14" font-size="12" font-weight="600" fill="#334155">ID Servidor</text>
+    </g>
+  </g>
+
+  <!-- ==================== LINHAS DE RELACIONAMENTO (CROW'S FOOT) ==================== -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 1. categoria (id) 1 -> N produto (categoria_id) -->
+    <path d="M 240 278 L 240 350" stroke="#0D9488" stroke-width="2.2"/>
+    <!-- 1 side (categoria) -->
+    <line x1="232" y1="288" x2="248" y2="288" stroke="#0D9488" stroke-width="2.2"/>
+    <line x1="232" y1="294" x2="248" y2="294" stroke="#0D9488" stroke-width="2.2"/>
+    <!-- N side (produto) -->
+    <path d="M 232 350 L 240 336 L 248 350" stroke="#0D9488" stroke-width="2.2"/>
+    <circle cx="240" cy="330" r="4" fill="#F8FAFC" stroke="#0D9488" stroke-width="2"/>
+    <rect x="250" y="302" width="110" height="20" rx="4" fill="#F0FDFA" stroke="#99F6E4"/>
+    <text x="305" y="316" font-size="11" font-weight="600" fill="#0F766E" text-anchor="middle">1 : N (categoria_id)</text>
+
+    <!-- 2. solicitacao (id_local) 1 -> N solicitacao_item (solicitacao_id) -->
+    <path d="M 790 546 L 790 620" stroke="#1E40AF" stroke-width="2.2"/>
+    <!-- 1 side -->
+    <line x1="782" y1="556" x2="798" y2="556" stroke="#1E40AF" stroke-width="2.2"/>
+    <line x1="782" y1="562" x2="798" y2="562" stroke="#1E40AF" stroke-width="2.2"/>
+    <!-- N side -->
+    <path d="M 782 620 L 790 606 L 798 620" stroke="#1E40AF" stroke-width="2.2"/>
+    <line x1="782" y1="602" x2="798" y2="602" stroke="#1E40AF" stroke-width="2.2"/>
+    <rect x="802" y="572" width="122" height="20" rx="4" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="863" y="586" font-size="11" font-weight="600" fill="#1E40AF" text-anchor="middle">1 : N (solicitacao_id)</text>
+
+    <!-- 3. produto (id) 1 -> N solicitacao_item (produto_id) -->
+    <path d="M 440 490 L 515 490 L 515 765 L 590 765" stroke="#0D9488" stroke-width="2.2"/>
+    <!-- 1 side (produto) -->
+    <line x1="450" y1="482" x2="450" y2="498" stroke="#0D9488" stroke-width="2.2"/>
+    <line x1="456" y1="482" x2="456" y2="498" stroke="#0D9488" stroke-width="2.2"/>
+    <!-- N side (solicitacao_item) -->
+    <path d="M 590 757 L 576 765 L 590 773" stroke="#0D9488" stroke-width="2.2"/>
+    <circle cx="570" cy="765" r="4" fill="#F8FAFC" stroke="#0D9488" stroke-width="2"/>
+    <rect x="462" y="618" width="104" height="20" rx="4" fill="#F0FDFA" stroke="#99F6E4"/>
+    <text x="514" y="632" font-size="11" font-weight="600" fill="#0F766E" text-anchor="middle">1 : N (produto_id)</text>
+
+    <!-- 4. ordem_compra (id) 1 -> N ordem_compra_item (ordem_compra_id) -->
+    <path d="M 1370 446 L 1370 520" stroke="#4338CA" stroke-width="2.2"/>
+    <!-- 1 side -->
+    <line x1="1362" y1="456" x2="1378" y2="456" stroke="#4338CA" stroke-width="2.2"/>
+    <line x1="1362" y1="462" x2="1378" y2="462" stroke="#4338CA" stroke-width="2.2"/>
+    <!-- N side -->
+    <path d="M 1362 520 L 1370 506 L 1378 520" stroke="#4338CA" stroke-width="2.2"/>
+    <line x1="1362" y1="502" x2="1378" y2="502" stroke="#4338CA" stroke-width="2.2"/>
+    <rect x="1382" y="472" width="136" height="20" rx="4" fill="#EEF2FF" stroke="#C7D2FE"/>
+    <text x="1450" y="486" font-size="11" font-weight="600" fill="#4338CA" text-anchor="middle">1 : N (ordem_compra_id)</text>
+
+    <!-- 5. produto (id) 1 -> N ordem_compra_item (produto_id) -->
+    <path d="M 440 530 L 490 530 L 490 595 L 1065 595 L 1065 638 L 1140 638" stroke="#0D9488" stroke-width="1.8" stroke-dasharray="6,4"/>
+    <path d="M 1140 630 L 1126 638 L 1140 646" stroke="#0D9488" stroke-width="2"/>
+    <rect x="1008" y="584" width="104" height="20" rx="4" fill="#F0FDFA" stroke="#99F6E4"/>
+    <text x="1060" y="598" font-size="11" font-weight="600" fill="#0F766E" text-anchor="middle">1 : N (produto_id)</text>
+
+    <!-- 6. fila_sincronizacao -> solicitacao / notificacao (associação polimórfica local) -->
+    <path d="M 590 990 L 530 990 L 530 340 L 590 340" stroke="#D97706" stroke-width="2" stroke-dasharray="5,5"/>
+    <path d="M 990 990 L 1065 990 L 1065 980 L 1140 980" stroke="#D97706" stroke-width="2" stroke-dasharray="5,5"/>
+    <rect x="466" y="925" width="118" height="20" rx="4" fill="#FEF3C7" stroke="#FDE68A"/>
+    <text x="525" y="939" font-size="10.5" font-weight="700" fill="#B45309" text-anchor="middle">Sync FIFO (registro_id)</text>
+
+    <!-- 7. notificacao -> solicitacao / ordem_compra (referencia_tipo + referencia_id) -->
+    <path d="M 1140 925 L 1035 925 L 1035 380 L 990 380" stroke="#64748B" stroke-width="1.8" stroke-dasharray="4,4"/>
+    <path d="M 1520 830 L 1520 350 L 1560 350" stroke="#64748B" stroke-width="1.8" stroke-dasharray="4,4"/>
+    <rect x="998" y="886" width="132" height="20" rx="4" fill="#F1F5F9" stroke="#CBD5E1"/>
+    <text x="1064" y="900" font-size="10.5" font-weight="600" fill="#475569" text-anchor="middle">Deep Link (referencia_id)</text>
+  </g>
+
+  <!-- ==================== COLUNA 1: CATÁLOGO & SESSÃO ==================== -->
+
+  <!-- TABELA 1: CATEGORIA -->
+  <g transform="translate(40, 130)" filter="url(#cardShadow)">
+    <rect width="400" height="148" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <path d="M 0 12 Q 0 0 12 0 L 388 0 Q 400 0 400 12 L 400 42 L 0 42 Z" fill="url(#headerTeal)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">categoria</text>
+    <text x="384" y="26" font-size="11.5" font-weight="600" fill="#CCFBF1" text-anchor="end">Busca Aninhada (2º Nível)</text>
+
+    <!-- Row 1: id -->
+    <g transform="translate(14, 52)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (id servidor)</text>
+    </g>
+    <line x1="14" y1="78" x2="386" y2="78" stroke="#F1F5F9"/>
+
+    <!-- Row 2: nome -->
+    <g transform="translate(14, 84)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">nome</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NOT NULL</text>
+    </g>
+    <line x1="14" y1="110" x2="386" y2="110" stroke="#F1F5F9"/>
+
+    <!-- Row 3: status -->
+    <g transform="translate(14, 116)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">status</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (1=ativo, 0=inativo)</text>
+    </g>
+  </g>
+
+  <!-- TABELA 2: PRODUTO -->
+  <g transform="translate(40, 350)" filter="url(#cardShadow)">
+    <rect width="400" height="276" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <path d="M 0 12 Q 0 0 12 0 L 388 0 Q 400 0 400 12 L 400 42 L 0 42 Z" fill="url(#headerTeal)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">produto</text>
+    <text x="384" y="26" font-size="11.5" font-weight="600" fill="#CCFBF1" text-anchor="end">Catálogo Offline</text>
+
+    <!-- Row 1: id -->
+    <g transform="translate(14, 52)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (id servidor)</text>
+    </g>
+    <line x1="14" y1="78" x2="386" y2="78" stroke="#F1F5F9"/>
+
+    <!-- Row 2: codigo -->
+    <g transform="translate(14, 84)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">codigo</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (ex: P-0001)</text>
+    </g>
+    <line x1="14" y1="110" x2="386" y2="110" stroke="#F1F5F9"/>
+
+    <!-- Row 3: nome -->
+    <g transform="translate(14, 116)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">nome</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NOT NULL</text>
+    </g>
+    <line x1="14" y1="142" x2="386" y2="142" stroke="#F1F5F9"/>
+
+    <!-- Row 4: descricao -->
+    <g transform="translate(14, 148)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">descricao</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NULL</text>
+    </g>
+    <line x1="14" y1="174" x2="386" y2="174" stroke="#F1F5F9"/>
+
+    <!-- Row 5: categoria_id -->
+    <g transform="translate(14, 180)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#FEF3C7"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#B45309" text-anchor="middle">FK</text>
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F172A">categoria_id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER → categoria.id</text>
+    </g>
+    <line x1="14" y1="206" x2="386" y2="206" stroke="#F1F5F9"/>
+
+    <!-- Row 6: unidade_sigla -->
+    <g transform="translate(14, 212)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F766E">unidade_sigla</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#0F766E" text-anchor="end">TEXT (desnormalizado)</text>
+    </g>
+    <line x1="14" y1="238" x2="386" y2="238" stroke="#F1F5F9"/>
+
+    <!-- Row 7: status -->
+    <g transform="translate(14, 244)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">status</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (1=ativo, 0=inativo)</text>
+    </g>
+  </g>
+
+  <!-- TABELA 3: SESSAO -->
+  <g transform="translate(40, 670)" filter="url(#cardShadow)">
+    <rect width="400" height="372" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <path d="M 0 12 Q 0 0 12 0 L 388 0 Q 400 0 400 12 L 400 42 L 0 42 Z" fill="url(#headerSlate)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">sessao</text>
+    <text x="384" y="26" font-size="11.5" font-weight="600" fill="#CBD5E1" text-anchor="end">Contexto Logado (1 Registro)</text>
+
+    <g transform="translate(14, 52)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">usuario_id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER</text>
+    </g>
+    <line x1="14" y1="78" x2="386" y2="78" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 84)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">nome</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NOT NULL</text>
+    </g>
+    <line x1="14" y1="110" x2="386" y2="110" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 116)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">email</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NOT NULL</text>
+    </g>
+    <line x1="14" y1="142" x2="386" y2="142" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 148)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">perfil</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (usuario|gerente|...)</text>
+    </g>
+    <line x1="14" y1="174" x2="386" y2="174" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 180)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">permissoes</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (JSON array)</text>
+    </g>
+    <line x1="14" y1="206" x2="386" y2="206" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 212)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">departamento_id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER</text>
+    </g>
+    <line x1="14" y1="238" x2="386" y2="238" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 244)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F766E">departamento_nome</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#0F766E" text-anchor="end">TEXT (desnormalizado)</text>
+    </g>
+    <line x1="14" y1="270" x2="386" y2="270" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 276)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">estabelecimento_id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (ativo)</text>
+    </g>
+    <line x1="14" y1="302" x2="386" y2="302" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 308)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F766E">estabelecimento_nome</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#0F766E" text-anchor="end">TEXT (desnormalizado)</text>
+    </g>
+    <line x1="14" y1="334" x2="386" y2="334" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 340)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">ultima_sincronizacao</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (ISO-8601)</text>
+    </g>
+  </g>
+
+  <!-- ==================== COLUNA 2: SOLICITAÇÕES & FILA OFFLINE ==================== -->
+
+  <!-- TABELA 4: SOLICITACAO -->
+  <g transform="translate(590, 130)" filter="url(#cardShadow)">
+    <rect width="400" height="416" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.8"/>
+    <path d="M 0 12 Q 0 0 12 0 L 388 0 Q 400 0 400 12 L 400 42 L 0 42 Z" fill="url(#headerBlue)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">solicitacao</text>
+    <text x="384" y="26" font-size="11.5" font-weight="600" fill="#DBEAFE" text-anchor="end">Capa das Solicitações (Offline/Online)</text>
+
+    <g transform="translate(14, 52)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">id_local</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER AUTOINCREMENT</text>
+    </g>
+    <line x1="14" y1="78" x2="386" y2="78" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 84)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#F3E8FF"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#7E22CE" text-anchor="middle">UK</text>
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">id_servidor</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER NULL (pós-sync)</text>
+    </g>
+    <line x1="14" y1="110" x2="386" y2="110" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 116)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">numero</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER NULL (definitivo)</text>
+    </g>
+    <line x1="14" y1="142" x2="386" y2="142" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 148)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">departamento_id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER NOT NULL</text>
+    </g>
+    <line x1="14" y1="174" x2="386" y2="174" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 180)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F766E">solicitante_nome</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#0F766E" text-anchor="end">TEXT (desnormalizado)</text>
+    </g>
+    <line x1="14" y1="206" x2="386" y2="206" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 212)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">justificativa</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NOT NULL</text>
+    </g>
+    <line x1="14" y1="238" x2="386" y2="238" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 244)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">status</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (aberto|autorizado|...)</text>
+    </g>
+    <line x1="14" y1="270" x2="386" y2="270" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 276)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">data_abertura</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (ISO-8601)</text>
+    </g>
+    <line x1="14" y1="302" x2="386" y2="302" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 308)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">data_autorizacao</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NULL</text>
+    </g>
+    <line x1="14" y1="334" x2="386" y2="334" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 340)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F766E">autorizado_por</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#0F766E" text-anchor="end">TEXT NULL (desnormalizado)</text>
+    </g>
+    <line x1="14" y1="366" x2="386" y2="366" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 372)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">motivo_cancelamento</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NULL</text>
+    </g>
+    <line x1="14" y1="392" x2="386" y2="392" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 394)">
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#B45309">situacao_envio</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#B45309" text-anchor="end">TEXT (aguardando_envio|...)</text>
+    </g>
+  </g>
+
+  <!-- TABELA 5: SOLICITACAO_ITEM -->
+  <g transform="translate(590, 620)" filter="url(#cardShadow)">
+    <rect width="400" height="260" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+    <path d="M 0 12 Q 0 0 12 0 L 388 0 Q 400 0 400 12 L 400 42 L 0 42 Z" fill="url(#headerBlue)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">solicitacao_item</text>
+    <text x="384" y="26" font-size="11.5" font-weight="600" fill="#DBEAFE" text-anchor="end">Itens Solicitados</text>
+
+    <g transform="translate(14, 52)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">id_local</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER AUTOINCREMENT</text>
+    </g>
+    <line x1="14" y1="78" x2="386" y2="78" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 84)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#FEF3C7"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#B45309" text-anchor="middle">FK</text>
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F172A">solicitacao_id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER → solicitacao.id_local</text>
+    </g>
+    <line x1="14" y1="110" x2="386" y2="110" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 116)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#F3E8FF"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#7E22CE" text-anchor="middle">UK</text>
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">id_servidor / numero_item</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER NULL / INTEGER</text>
+    </g>
+    <line x1="14" y1="142" x2="386" y2="142" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 148)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#FEF3C7"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#B45309" text-anchor="middle">FK</text>
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F172A">produto_id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER → produto.id</text>
+    </g>
+    <line x1="14" y1="174" x2="386" y2="174" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 180)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">quantidade</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">REAL NOT NULL (&gt; 0)</text>
+    </g>
+    <line x1="14" y1="206" x2="386" y2="206" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 212)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">observacao</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NULL</text>
+    </g>
+    <line x1="14" y1="234" x2="386" y2="234" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 236)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">status</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (em_cotacao|em_ordem|...)</text>
+    </g>
+  </g>
+
+  <!-- TABELA 6: FILA_SINCRONIZACAO -->
+  <g transform="translate(590, 912)" filter="url(#cardShadow)">
+    <rect width="400" height="228" rx="12" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1.8"/>
+    <path d="M 0 12 Q 0 0 12 0 L 388 0 Q 400 0 400 12 L 400 42 L 0 42 Z" fill="url(#headerAmber)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">fila_sincronizacao</text>
+    <text x="384" y="26" font-size="11.5" font-weight="600" fill="#FEF3C7" text-anchor="end">Operações Offline (FIFO)</text>
+
+    <g transform="translate(14, 50)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER AUTOINCREMENT</text>
+    </g>
+    <line x1="14" y1="74" x2="386" y2="74" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 78)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">operacao / entidade</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT / TEXT</text>
+    </g>
+    <line x1="14" y1="102" x2="386" y2="102" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 106)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">registro_id</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (id_local / id)</text>
+    </g>
+    <line x1="14" y1="130" x2="386" y2="130" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 134)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">dados</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (Payload JSON)</text>
+    </g>
+    <line x1="14" y1="158" x2="386" y2="158" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 162)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#DC2626">tentativas / ultimo_erro</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#DC2626" text-anchor="end">INTEGER / TEXT NULL</text>
+    </g>
+    <line x1="14" y1="186" x2="386" y2="186" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 190)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">criado_em</text>
+      <text x="372" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (Ordem de Envio)</text>
+    </g>
+  </g>
+
+  <!-- ==================== COLUNA 3: ORDENS DE COMPRA & NOTIFICAÇÕES ==================== -->
+
+  <!-- TABELA 7: ORDEM_COMPRA -->
+  <g transform="translate(1140, 130)" filter="url(#cardShadow)">
+    <rect width="460" height="316" rx="12" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.5"/>
+    <path d="M 0 12 Q 0 0 12 0 L 448 0 Q 460 0 460 12 L 460 42 L 0 42 Z" fill="url(#headerIndigo)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">ordem_compra</text>
+    <text x="444" y="26" font-size="11.5" font-weight="600" fill="#E0E7FF" text-anchor="end">Aprovação Gerente de Compras</text>
+
+    <g transform="translate(14, 52)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">id</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (id servidor)</text>
+    </g>
+    <line x1="14" y1="78" x2="446" y2="78" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 84)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">numero</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER NOT NULL</text>
+    </g>
+    <line x1="14" y1="110" x2="446" y2="110" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 116)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F766E">fornecedor_nome</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#0F766E" text-anchor="end">TEXT (desnormalizado s/ tab. fornecedor)</text>
+    </g>
+    <line x1="14" y1="142" x2="446" y2="142" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 148)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F766E">comprador_nome</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#0F766E" text-anchor="end">TEXT (desnormalizado)</text>
+    </g>
+    <line x1="14" y1="174" x2="446" y2="174" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 180)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">data_emissao</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (ISO-8601)</text>
+    </g>
+    <line x1="14" y1="206" x2="446" y2="206" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 212)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">valor_total</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">REAL NOT NULL</text>
+    </g>
+    <line x1="14" y1="238" x2="446" y2="238" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 244)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">status</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (aberto|autorizado|enviado|...)</text>
+    </g>
+    <line x1="14" y1="270" x2="446" y2="270" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 276)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">data_autorizacao</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NULL</text>
+    </g>
+  </g>
+
+  <!-- TABELA 8: ORDEM_COMPRA_ITEM -->
+  <g transform="translate(1140, 520)" filter="url(#cardShadow)">
+    <rect width="460" height="284" rx="12" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.5"/>
+    <path d="M 0 12 Q 0 0 12 0 L 448 0 Q 460 0 460 12 L 460 42 L 0 42 Z" fill="url(#headerIndigo)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">ordem_compra_item</text>
+    <text x="444" y="26" font-size="11.5" font-weight="600" fill="#E0E7FF" text-anchor="end">Itens da Ordem de Compra</text>
+
+    <g transform="translate(14, 50)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">id</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (id servidor)</text>
+    </g>
+    <line x1="14" y1="74" x2="446" y2="74" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 78)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#FEF3C7"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#B45309" text-anchor="middle">FK</text>
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F172A">ordem_compra_id</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER → ordem_compra.id</text>
+    </g>
+    <line x1="14" y1="102" x2="446" y2="102" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 106)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#FEF3C7"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#B45309" text-anchor="middle">FK</text>
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F172A">produto_id</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER → produto.id</text>
+    </g>
+    <line x1="14" y1="130" x2="446" y2="130" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 134)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">quantidade / preco_unitario</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">REAL / REAL</text>
+    </g>
+    <line x1="14" y1="158" x2="446" y2="158" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 162)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#0F766E">condicao_pagamento</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#0F766E" text-anchor="end">TEXT (desnormalizado)</text>
+    </g>
+    <line x1="14" y1="186" x2="446" y2="186" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 190)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">prazo_entrega</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (dias)</text>
+    </g>
+    <line x1="14" y1="214" x2="446" y2="214" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 218)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">subtotal</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">REAL (qtd * preco_unitario)</text>
+    </g>
+    <line x1="14" y1="242" x2="446" y2="242" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 246)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">status</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (pendente|parcial|atendido|...)</text>
+    </g>
+  </g>
+
+  <!-- TABELA 9: NOTIFICACAO -->
+  <g transform="translate(1140, 830)" filter="url(#cardShadow)">
+    <rect width="460" height="310" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <path d="M 0 12 Q 0 0 12 0 L 448 0 Q 460 0 460 12 L 460 42 L 0 42 Z" fill="url(#headerSlate)"/>
+    <text x="18" y="27" font-size="15" font-weight="800" fill="#FFFFFF" letter-spacing="0.5">notificacao</text>
+    <text x="444" y="26" font-size="11.5" font-weight="600" fill="#CBD5E1" text-anchor="end">Central de Avisos &amp; Deep Link</text>
+
+    <g transform="translate(14, 50)">
+      <rect x="0" y="0" width="28" height="18" rx="4" fill="#DBEAFE"/>
+      <text x="14" y="13" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">PK</text>
+      <text x="38" y="14" font-size="13" font-weight="700" fill="#0F172A">id</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (id servidor)</text>
+    </g>
+    <line x1="14" y1="74" x2="446" y2="74" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 78)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">assunto</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NOT NULL</text>
+    </g>
+    <line x1="14" y1="102" x2="446" y2="102" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 106)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">mensagem</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT NOT NULL</text>
+    </g>
+    <line x1="14" y1="130" x2="446" y2="130" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 134)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">categoria</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT (solicitacao|ordem|alerta)</text>
+    </g>
+    <line x1="14" y1="158" x2="446" y2="158" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 162)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">lida</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">INTEGER (1=lida, 0=não lida)</text>
+    </g>
+    <line x1="14" y1="186" x2="446" y2="186" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 190)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#1E293B">data / data_leitura</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#64748B" text-anchor="end">TEXT / TEXT NULL (ISO-8601)</text>
+    </g>
+    <line x1="14" y1="214" x2="446" y2="214" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 218)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#4338CA">referencia_tipo</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#4338CA" text-anchor="end">TEXT (solicitacao | ordem_compra)</text>
+    </g>
+    <line x1="14" y1="242" x2="446" y2="242" stroke="#F1F5F9"/>
+
+    <g transform="translate(14, 246)">
+      <text x="38" y="14" font-size="13" font-weight="600" fill="#4338CA">referencia_id</text>
+      <text x="432" y="14" font-size="12" font-family="Consolas, monospace" fill="#4338CA" text-anchor="end">INTEGER NULL (ID do documento)</text>
+    </g>
+  </g>
+
+  <!-- NOTA DE SEGURANÇA / EXCLUSÃO DE ESCOPO (CANTO INFERIOR ESQUERDO) -->
+  <g transform="translate(40, 1062)" filter="url(#cardShadow)">
+    <rect width="400" height="78" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.5"/>
+    <text x="16" y="24" font-size="12.5" font-weight="800" fill="#1E40AF">FORA DO SQLITE MOBILE (Diferença para o PHP):</text>
+    <text x="16" y="44" font-size="11.5" font-weight="500" fill="#334155">• Token de Acesso: guardado no Secure Storage do SO (Keystore/Keychain)</text>
+    <text x="16" y="62" font-size="11.5" font-weight="500" fill="#334155">• Fornecedores, Cotações, Propostas, Notas Fiscais e Histórico Completo</text>
+  </g>
+</svg>
+

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../model/sessao.dart';
+import '../../repository/aquisio_repository.dart';
+import '../../repository/auth_repository.dart';
 import '../inicio/tela_inicio.dart';
 import '../login/tela_login.dart';
 import '../tema/cores.dart';
@@ -26,6 +28,52 @@ class OpcaoEstabelecimento {
   });
 
   String get nomeFormatado => '$codigo — $nome';
+
+  /// Constrói a unidade a partir do JSON retornado por `/api/auth/contextos` ou `/api/estabelecimentos`.
+  factory OpcaoEstabelecimento.fromMap(Map<String, dynamic> map) {
+    final id = int.tryParse((map['id'] ?? '1').toString()) ?? 1;
+    final codigo = (map['codigo'] ?? id.toString().padLeft(3, '0')).toString();
+    final nome = (map['nome'] ?? 'Estabelecimento').toString();
+    final matriz = map['matriz'] == true || map['matriz'] == 1;
+    final cnpjFormatado = _formatarCnpj((map['cnpj'] ?? '').toString());
+
+    final rawEndereco = map['endereco'];
+    final endereco = rawEndereco is Map<String, dynamic> ? rawEndereco : null;
+    final cidade = (endereco?['cidade'] ?? map['cidade'] ?? '')
+        .toString()
+        .trim();
+    final estado = (endereco?['estado'] ?? map['estado'] ?? '')
+        .toString()
+        .trim();
+
+    String cidadeUf;
+    if (cidade.isNotEmpty && estado.isNotEmpty) {
+      cidadeUf = '$cidade - $estado';
+    } else if (cidade.isNotEmpty) {
+      cidadeUf = cidade;
+    } else if (estado.isNotEmpty) {
+      cidadeUf = estado;
+    } else {
+      cidadeUf = matriz ? 'Unidade Matriz' : 'Unidade Filial';
+    }
+
+    return OpcaoEstabelecimento(
+      id: id,
+      codigo: codigo,
+      nome: nome,
+      cnpj: cnpjFormatado,
+      cidadeUf: cidadeUf,
+      matriz: matriz,
+    );
+  }
+
+  static String _formatarCnpj(String valor) {
+    final digitos = valor.replaceAll(RegExp(r'\D'), '');
+    if (digitos.length != 14) {
+      return valor.isEmpty ? '00.000.000/0001-91' : valor;
+    }
+    return '${digitos.substring(0, 2)}.${digitos.substring(2, 5)}.${digitos.substring(5, 8)}/${digitos.substring(8, 12)}-${digitos.substring(12, 14)}';
+  }
 
   /// Unidades padrão utilizadas enquanto a listagem remota de contextos não está conectada.
   static const List<OpcaoEstabelecimento> padrao = [
@@ -76,26 +124,49 @@ class TelaSelecaoEstabelecimento extends StatefulWidget {
 
 class _TelaSelecaoEstabelecimentoState
     extends State<TelaSelecaoEstabelecimento> {
+  late List<OpcaoEstabelecimento> _estabelecimentos;
   late int _idSelecionado;
   bool _confirmando = false;
 
   @override
   void initState() {
     super.initState();
+    _estabelecimentos = List<OpcaoEstabelecimento>.from(widget.estabelecimentos);
     final inicial = widget.sessao.estabelecimentoId;
-    final existe = widget.estabelecimentos.any((e) => e.id == inicial);
+    final existe = _estabelecimentos.any((e) => e.id == inicial);
     _idSelecionado = existe
         ? inicial!
-        : (widget.estabelecimentos
+        : (_estabelecimentos
                   .where((e) => e.matriz)
                   .firstOrNull
                   ?.id ??
-              widget.estabelecimentos.first.id);
+              _estabelecimentos.first.id);
+
+    if (!AquisioRepository.instance.modoTesteOffline) {
+      _carregarEstabelecimentosDaApi();
+    }
+  }
+
+  Future<void> _carregarEstabelecimentosDaApi() async {
+    try {
+      final remotos = await AquisioRepository.instance.listarEstabelecimentos();
+      if (!mounted || remotos.isEmpty) return;
+      setState(() {
+        _estabelecimentos = remotos;
+        final inicial = widget.sessao.estabelecimentoId ?? _idSelecionado;
+        final existe = _estabelecimentos.any((e) => e.id == inicial);
+        _idSelecionado = existe
+            ? inicial
+            : (_estabelecimentos.where((e) => e.matriz).firstOrNull?.id ??
+                  _estabelecimentos.first.id);
+      });
+    } catch (_) {}
   }
 
   Future<void> _confirmarEscolha() async {
-    final escolhido = widget.estabelecimentos.firstWhere(
+    final escolhido = _estabelecimentos.firstWhere(
       (item) => item.id == _idSelecionado,
+      orElse: () => _estabelecimentos.first,
     );
 
     if (widget.modoTroca) {
@@ -104,35 +175,26 @@ class _TelaSelecaoEstabelecimentoState
     }
 
     setState(() => _confirmando = true);
-    await Future.delayed(const Duration(milliseconds: 350));
+    final sessaoAtualizada = await AuthRepository.instance
+        .selecionarEstabelecimento(
+          sessao: widget.sessao,
+          estabelecimento: escolhido,
+        );
     if (!mounted) return;
-
-    final sessaoAtualizada = Sessao(
-      usuarioId: widget.sessao.usuarioId,
-      nome: widget.sessao.nome,
-      email: widget.sessao.email,
-      perfil: widget.sessao.perfil,
-      permissoes: widget.sessao.permissoes,
-      empresaId: widget.sessao.empresaId ?? 1,
-      departamentoId: widget.sessao.departamentoId,
-      departamentoNome: widget.sessao.departamentoNome,
-      departamentoCodigo: widget.sessao.departamentoCodigo,
-      estabelecimentoId: escolhido.id,
-      estabelecimentoNome: escolhido.nomeFormatado,
-      ultimaSincronizacao: widget.sessao.ultimaSincronizacao ?? DateTime.now(),
-    );
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => TelaInicio(
           sessao: sessaoAtualizada,
-          estabelecimentos: widget.estabelecimentos,
+          estabelecimentos: _estabelecimentos,
         ),
       ),
     );
   }
 
-  void _sairParaLogin() {
+  Future<void> _sairParaLogin() async {
+    await AuthRepository.instance.logout();
+    if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const TelaLogin()),
       (_) => false,
@@ -246,9 +308,9 @@ class _TelaSelecaoEstabelecimentoState
             ),
           ),
           const SizedBox(height: 20),
-          for (int i = 0; i < widget.estabelecimentos.length; i++) ...[
+          for (int i = 0; i < _estabelecimentos.length; i++) ...[
             if (i > 0) const SizedBox(height: 12),
-            _itemEstabelecimento(widget.estabelecimentos[i]),
+            _itemEstabelecimento(_estabelecimentos[i]),
           ],
           const SizedBox(height: 24),
           Container(

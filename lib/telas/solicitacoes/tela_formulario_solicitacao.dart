@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/auth_api_client.dart';
 import '../../model/produto.dart';
 import '../../model/sessao.dart';
 import '../../model/solicitacao.dart';
 import '../../model/solicitacao_item.dart';
+import '../../repository/aquisio_repository.dart';
 import '../produtos/tela_busca_produtos.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
@@ -60,6 +62,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
 
   String? _erroJustificativa;
   String? _erroGeral;
+  bool _salvando = false;
 
   static const _sombraPainel = [
     BoxShadow(
@@ -109,6 +112,10 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     } else {
       _justificativaCtrl = TextEditingController();
       _itens = [];
+    }
+
+    if (!widget.semConexao && !AquisioRepository.instance.modoTesteOffline) {
+      AquisioRepository.instance.sincronizarCatalogo().ignore();
     }
   }
 
@@ -633,7 +640,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     });
   }
 
-  void _salvarSolicitacao() {
+  Future<void> _salvarSolicitacao() async {
+    if (_salvando) return;
     final justificativa = _justificativaCtrl.text.trim();
     setState(() {
       _erroJustificativa = justificativa.isEmpty ? 'Campo obrigatório' : null;
@@ -659,26 +667,82 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     }
 
     final existente = widget.solicitacaoExistente;
-    final situacaoEnvio =
-        widget.semConexao ? 'aguardando_envio' : 'sincronizado';
-    final numeroOficial = existente?.numero ??
-        (widget.semConexao ? null : widget.proximoNumeroServidor);
-
-    final solicitacaoSalva = Solicitacao(
+    final rascunhoLocal = Solicitacao(
       idLocal: existente?.idLocal ?? widget.proximoIdLocal,
-      idServidor: existente?.idServidor ?? numeroOficial,
-      numero: numeroOficial,
+      idServidor: existente?.idServidor,
+      numero: existente?.numero,
       departamentoId:
-          existente?.departamentoId ?? (widget.sessao.departamentoId ?? 10),
+          existente?.departamentoId ?? (widget.sessao.departamentoId ?? 1),
       solicitanteNome: existente?.solicitanteNome ?? widget.sessao.nome,
       justificativa: justificativa,
       status: existente?.status ?? 'aberto',
       dataAbertura: existente?.dataAbertura ?? DateTime.now(),
-      situacaoEnvio: situacaoEnvio,
+      situacaoEnvio: 'aguardando_envio',
       itens: _itens,
     );
 
-    Navigator.of(context).pop(solicitacaoSalva);
+    if (widget.semConexao || AquisioRepository.instance.modoTesteOffline) {
+      final situacaoEnvio =
+          widget.semConexao ? 'aguardando_envio' : 'sincronizado';
+      final numeroOficial = existente?.numero ??
+          (widget.semConexao ? null : widget.proximoNumeroServidor);
+
+      final solicitacaoSalva = Solicitacao(
+        idLocal: existente?.idLocal ?? widget.proximoIdLocal,
+        idServidor: existente?.idServidor ?? numeroOficial,
+        numero: numeroOficial,
+        departamentoId:
+            existente?.departamentoId ?? (widget.sessao.departamentoId ?? 10),
+        solicitanteNome: existente?.solicitanteNome ?? widget.sessao.nome,
+        justificativa: justificativa,
+        status: existente?.status ?? 'aberto',
+        dataAbertura: existente?.dataAbertura ?? DateTime.now(),
+        situacaoEnvio: situacaoEnvio,
+        itens: _itens,
+      );
+
+      Navigator.of(context).pop(solicitacaoSalva);
+      return;
+    }
+
+    setState(() => _salvando = true);
+
+    try {
+      final Solicitacao confirmada;
+      if (_modoEdicao && (existente?.idServidor ?? existente?.numero) != null) {
+        final idServidor = (existente!.idServidor ?? existente.numero)!;
+        confirmada = await AquisioRepository.instance.atualizarSolicitacao(
+          idServidor,
+          rascunhoLocal.toApiMap(
+            usuarioSolicitanteId: widget.sessao.usuarioId,
+          ),
+          rascunho: rascunhoLocal,
+        );
+      } else {
+        confirmada = await AquisioRepository.instance.criarSolicitacao(
+          rascunhoLocal,
+          usuarioSolicitanteId: widget.sessao.usuarioId,
+        );
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(confirmada);
+    } on AuthApiException catch (e) {
+      if (!mounted) return;
+      if (e.semConexao) {
+        Navigator.of(context).pop(rascunhoLocal);
+        return;
+      }
+      setState(() {
+        _salvando = false;
+        _erroGeral = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _salvando = false;
+        _erroGeral = 'Não foi possível salvar a solicitação no servidor.';
+      });
+    }
   }
 
   @override
