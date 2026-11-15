@@ -61,11 +61,32 @@ class SolicitacaoItem {
     int ordemPadrao = 1,
     String statusPadrao = 'aberto',
   }) {
-    final prodId = int.parse(map['produto_id'].toString());
+    final rawProduto = map['produto'];
+    final prodId = int.tryParse(
+          (map['produto_id'] ??
+                  (rawProduto is Map<String, dynamic> ? rawProduto['id'] : null) ??
+                  0)
+              .toString(),
+        ) ??
+        0;
     Produto? produtoRelacionado;
 
-    if (map['produto'] is Map<String, dynamic>) {
-      produtoRelacionado = Produto.fromMap(map['produto'] as Map<String, dynamic>);
+    final rawStatus = map['status'];
+    final statusStr = rawStatus?.toString().trim().toLowerCase();
+    const statusPermitidosItem = {
+      'aberto',
+      'autorizado',
+      'em_cotacao',
+      'em_ordem',
+      'concluido',
+      'cancelado',
+    };
+    final statusItem = (statusStr != null && statusPermitidosItem.contains(statusStr))
+        ? statusStr
+        : statusPadrao;
+
+    if (rawProduto is Map<String, dynamic>) {
+      produtoRelacionado = Produto.fromMap(rawProduto);
     } else if (map['produto_nome'] != null) {
       produtoRelacionado = Produto(
         id: prodId,
@@ -73,6 +94,10 @@ class SolicitacaoItem {
         nome: map['produto_nome'].toString(),
         categoriaId: int.tryParse((map['categoria_id'] ?? '0').toString()) ?? 0,
         unidadeSigla: map['unidade_sigla']?.toString(),
+        status: rawStatus == null ||
+            rawStatus == 1 ||
+            rawStatus == true ||
+            statusPermitidosItem.contains(statusStr),
       );
     }
 
@@ -87,12 +112,15 @@ class SolicitacaoItem {
           ? int.tryParse((map['id_servidor'] ?? map['id']).toString())
           : null,
       numeroItem: map['numero_item'] != null
-          ? int.parse(map['numero_item'].toString())
+          ? (int.tryParse(map['numero_item'].toString()) ?? ordemPadrao)
           : ordemPadrao,
       produtoId: prodId,
-      quantidade: double.parse(map['quantidade'].toString()),
+      quantidade: double.tryParse(
+            (map['quantidade'] ?? '0').toString().replaceAll(',', '.'),
+          ) ??
+          0,
       observacao: map['observacao']?.toString(),
-      status: (map['status'] ?? statusPadrao).toString(),
+      status: statusItem,
       produto: produtoRelacionado,
     );
   }

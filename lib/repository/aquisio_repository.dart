@@ -1,25 +1,32 @@
 import 'dart:io';
 
 import '../data/auth_api_client.dart';
+import '../data/token_storage.dart';
 import '../model/categoria.dart';
 import '../model/notificacao.dart';
 import '../model/ordem_compra.dart';
 import '../model/produto.dart';
 import '../model/solicitacao.dart';
-import '../model/solicitacao_item.dart';
 import '../telas/estabelecimento/tela_selecao_estabelecimento.dart';
 import '../telas/produtos/tela_busca_produtos.dart';
+import 'auth_repository.dart';
+import 'categoria_repository.dart';
+import 'fila_sincronizacao_repository.dart';
+import 'notificacao_repository.dart';
+import 'ordem_compra_repository.dart';
+import 'produto_repository.dart';
+import 'solicitacao_repository.dart';
 
-/// Repositório central de dados operacionais do AQUISIO Mobile.
-///
-/// Conecta produtos, categorias, solicitações, ordens de compra, notificações
-/// e estabelecimentos à API REST (`http://localhost:8090/api` por padrão ou
-/// definida via `--dart-define=API_URL=...`).
+/// Fachada operacional que delega cada entidade ao seu respectivo Repository por tabela.
 class AquisioRepository {
   AquisioRepository({
     AuthApiClient? apiClient,
+    bool? habilitarBancoLocal,
     bool? modoTesteOffline,
   }) : _api = apiClient ?? AuthApiClient(),
+       _usarBancoLocal =
+           habilitarBancoLocal ??
+           !Platform.environment.containsKey('FLUTTER_TEST'),
        _modoTesteOffline =
            modoTesteOffline ??
            (apiClient == null &&
@@ -28,12 +35,18 @@ class AquisioRepository {
   static AquisioRepository instance = AquisioRepository();
 
   final AuthApiClient _api;
+  final bool _usarBancoLocal;
   final bool _modoTesteOffline;
 
-  /// Indica se o repositório opera em modo simulado exclusivo para testes de widget.
+  final CategoriaRepository _categoriaRepo = CategoriaRepository();
+  final ProdutoRepository _produtoRepo = ProdutoRepository();
+  final SolicitacaoRepository _solicitacaoRepo = SolicitacaoRepository();
+  final OrdemCompraRepository _ordemRepo = OrdemCompraRepository();
+  final NotificacaoRepository _notificacaoRepo = NotificacaoRepository();
+  final FilaSincronizacaoRepository _filaRepo = FilaSincronizacaoRepository();
+
   bool get modoTesteOffline => _modoTesteOffline;
 
-  /// Verifica se a API local/remota está acessível.
   Future<bool> verificarConexaoApi() async {
     if (_modoTesteOffline) return true;
     try {
@@ -46,71 +59,26 @@ class AquisioRepository {
     }
   }
 
-  /// Carrega a lista de categorias da API (`GET /api/categorias?per_page=all`)
-  /// e atualiza o cache local de consulta.
-  Future<List<Categoria>> listarCategorias() async {
-    if (_modoTesteOffline) {
-      return CatalogoProdutosPadrao.categoriasAtuais;
-    }
-
-    final json = await _api.get(
-      '/categorias',
-      queryParameters: const {'per_page': 'all'},
+  Future<List<Categoria>> listarCategorias() {
+    return _categoriaRepo.sincronizar(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      modoTesteOffline: _modoTesteOffline,
     );
-    final rawList = json['data'];
-    final categorias = <Categoria>[];
-    if (rawList is List) {
-      for (final item in rawList) {
-        if (item is Map<String, dynamic>) {
-          if (item['reservada'] == true || item['reservada'] == 1) {
-            continue;
-          }
-          categorias.add(Categoria.fromMap(item));
-        }
-      }
-    }
-
-    CatalogoProdutosPadrao.atualizarCache(categorias: categorias);
-    return categorias;
   }
 
-  /// Carrega a lista de produtos da API (`GET /api/produtos?per_page=all`)
-  /// e atualiza o cache local de consulta.
-  Future<List<Produto>> listarProdutos({
-    String? busca,
-    int? categoriaId,
-  }) async {
-    if (_modoTesteOffline) {
-      return CatalogoProdutosPadrao.produtosAtuais;
-    }
-
-    final query = <String, String>{
-      'per_page': 'all',
-      if (busca != null && busca.trim().isNotEmpty) 'search': busca.trim(),
-      if (categoriaId != null) 'categoria_id': categoriaId.toString(),
-    };
-
-    final json = await _api.get('/produtos', queryParameters: query);
-    final rawList = json['data'];
-    final produtos = <Produto>[];
-    if (rawList is List) {
-      for (final item in rawList) {
-        if (item is Map<String, dynamic>) {
-          produtos.add(Produto.fromMap(item));
-        }
-      }
-    }
-
-    if ((busca == null || busca.trim().isEmpty) && categoriaId == null) {
-      CatalogoProdutosPadrao.atualizarCache(produtos: produtos);
-    }
-
-    return produtos;
+  Future<List<Produto>> listarProdutos({String? busca, int? categoriaId}) {
+    return _produtoRepo.sincronizar(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      modoTesteOffline: _modoTesteOffline,
+      busca: busca,
+      categoriaId: categoriaId,
+    );
   }
 
-  /// Sincroniza simultaneamente categorias e produtos da API para o catálogo local.
   Future<({List<Produto> produtos, List<Categoria> categorias})>
-      sincronizarCatalogo() async {
+  sincronizarCatalogo() async {
     if (_modoTesteOffline) {
       return (
         produtos: CatalogoProdutosPadrao.produtosAtuais,
@@ -122,7 +90,6 @@ class AquisioRepository {
       listarCategorias(),
       listarProdutos(),
     ]);
-
     final categorias = resultados[0] as List<Categoria>;
     final produtos = resultados[1] as List<Produto>;
 
@@ -130,100 +97,50 @@ class AquisioRepository {
       produtos: produtos,
       categorias: categorias,
     );
-
     return (produtos: produtos, categorias: categorias);
   }
 
-  /// Lista as solicitações de produtos do departamento (`GET /api/solicitacoes?per_page=all`).
   Future<List<Solicitacao>> listarSolicitacoes() async {
-    if (_modoTesteOffline) {
-      return const [];
+    if (_usarBancoLocal && !_modoTesteOffline) {
+      try {
+        await sincronizarFilaPendente();
+      } catch (_) {}
     }
-
-    final json = await _api.get(
-      '/solicitacoes',
-      queryParameters: const {'per_page': 'all'},
+    return _solicitacaoRepo.sincronizar(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      modoTesteOffline: _modoTesteOffline,
     );
-    final rawList = json['data'];
-    final solicitacoes = <Solicitacao>[];
-    final idsRecentes = <int>[];
-
-    if (rawList is List) {
-      for (final item in rawList) {
-        if (item is Map<String, dynamic>) {
-          final sol = Solicitacao.fromMap(item);
-          solicitacoes.add(sol);
-          for (final solItem in sol.itens) {
-            if (!idsRecentes.contains(solItem.produtoId)) {
-              idsRecentes.add(solItem.produtoId);
-            }
-          }
-        }
-      }
-    }
-
-    solicitacoes.sort((a, b) {
-      final numA = a.numero ?? a.idServidor ?? 0;
-      final numB = b.numero ?? b.idServidor ?? 0;
-      return numB.compareTo(numA);
-    });
-
-    if (idsRecentes.isNotEmpty) {
-      CatalogoProdutosPadrao.atualizarCache(
-        idsRecentes: idsRecentes.take(5).toList(),
-      );
-    }
-
-    return solicitacoes;
   }
 
-  /// Registra uma nova solicitação na API (`POST /api/solicitacoes`).
   Future<Solicitacao> criarSolicitacao(
     Solicitacao solicitacao, {
     int? usuarioSolicitanteId,
-  }) async {
-    final json = await _api.post(
-      '/solicitacoes',
-      body: solicitacao.toApiMap(usuarioSolicitanteId: usuarioSolicitanteId),
+  }) {
+    return _solicitacaoRepo.criar(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      solicitacao: solicitacao,
+      usuarioSolicitanteId: usuarioSolicitanteId,
     );
-    final data = json['data'];
-    if (data is Map<String, dynamic>) {
-      final criada = Solicitacao.fromMap(data);
-      return _mesclarSolicitacaoConfirmada(
-        confirmada: criada,
-        rascunho: solicitacao,
-      );
-    }
-    return solicitacao;
   }
 
-  /// Atualiza uma solicitação existente na API (`PUT /api/solicitacoes/{id}`).
   Future<Solicitacao> atualizarSolicitacao(
     int idServidor,
     Map<String, dynamic> payload, {
     Solicitacao? rascunho,
     String? motivoCancelamento,
-  }) async {
-    final json = await _api.put(
-      '/solicitacoes/$idServidor',
-      body: payload,
-    );
-    final data = json['data'];
-    if (data is Map<String, dynamic>) {
-      final atualizada = Solicitacao.fromMap(data);
-      return _mesclarSolicitacaoConfirmada(
-        confirmada: atualizada,
-        rascunho: rascunho,
-        motivoCancelamento: motivoCancelamento,
-      );
-    }
-    if (rascunho != null) return rascunho;
-    throw const AuthApiException(
-      message: 'Resposta inválida ao atualizar solicitação.',
+  }) {
+    return _solicitacaoRepo.atualizarRemotoOuEnfileirar(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      idServidor: idServidor,
+      payload: payload,
+      rascunho: rascunho,
+      motivoCancelamento: motivoCancelamento,
     );
   }
 
-  /// Autoriza uma solicitação aberta (`PUT /api/solicitacoes/{id}`).
   Future<Solicitacao> autorizarSolicitacao(
     Solicitacao solicitacao, {
     int? gerenteId,
@@ -231,206 +148,114 @@ class AquisioRepository {
     final idServidor = solicitacao.idServidor ?? solicitacao.numero;
     if (idServidor == null) {
       throw const AuthApiException(
-        message: 'A solicitação precisa estar sincronizada para ser autorizada.',
+        message:
+            'A solicitação precisa estar sincronizada para ser autorizada.',
       );
     }
 
-    return atualizarSolicitacao(
-      idServidor,
-      {
-        'status': 'autorizado',
-        'gerente_responsavel_id': ?gerenteId,
-        'data_autorizacao': DateTime.now().toIso8601String(),
-      },
-      rascunho: solicitacao,
-    );
+    return atualizarSolicitacao(idServidor, {
+      'status': 'autorizado',
+      'gerente_responsavel_id': ?gerenteId,
+      'data_autorizacao': DateTime.now().toIso8601String(),
+    }, rascunho: solicitacao);
   }
 
-  /// Cancela uma solicitação aberta (`PUT /api/solicitacoes/{id}`).
   Future<Solicitacao> cancelarSolicitacao(
     Solicitacao solicitacao, {
     required String motivo,
-  }) async {
-    final idServidor = solicitacao.idServidor ?? solicitacao.numero;
-    if (idServidor == null) {
-      throw const AuthApiException(
-        message: 'Solicitação sem identificador no servidor.',
-      );
-    }
-
-    final confirmada = await atualizarSolicitacao(
-      idServidor,
-      {'status': 'cancelado'},
-      rascunho: solicitacao,
-      motivoCancelamento: motivo,
-    );
-
-    return Solicitacao(
-      idLocal: confirmada.idLocal,
-      idServidor: confirmada.idServidor,
-      numero: confirmada.numero,
-      departamentoId: confirmada.departamentoId,
-      solicitanteNome: confirmada.solicitanteNome,
-      justificativa: confirmada.justificativa,
-      status: 'cancelado',
-      dataAbertura: confirmada.dataAbertura,
-      dataAutorizacao: confirmada.dataAutorizacao,
-      autorizadoPor: confirmada.autorizadoPor,
-      motivoCancelamento: motivo,
-      situacaoEnvio: 'sincronizado',
-      itens: [
-        for (final item in confirmada.itens)
-          SolicitacaoItem(
-            idLocal: item.idLocal,
-            solicitacaoId: item.solicitacaoId,
-            idServidor: item.idServidor,
-            numeroItem: item.numeroItem,
-            produtoId: item.produtoId,
-            quantidade: item.quantidade,
-            observacao: item.observacao,
-            status: 'cancelado',
-            produto: item.produto,
-          ),
-      ],
+  }) {
+    return _solicitacaoRepo.cancelar(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      solicitacao: solicitacao,
+      motivo: motivo,
     );
   }
 
-  /// Lista as ordens de compra da unidade (`GET /api/ordens-compra?per_page=all`).
-  Future<List<OrdemCompra>> listarOrdensCompra() async {
-    if (_modoTesteOffline) {
-      return const [];
-    }
-
-    final json = await _api.get(
-      '/ordens-compra',
-      queryParameters: const {'per_page': 'all'},
+  Future<List<OrdemCompra>> listarOrdensCompra() {
+    return _ordemRepo.sincronizar(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      modoTesteOffline: _modoTesteOffline,
     );
-    final rawList = json['data'];
-    final ordens = <OrdemCompra>[];
-    if (rawList is List) {
-      for (final item in rawList) {
-        if (item is Map<String, dynamic>) {
-          ordens.add(OrdemCompra.fromMap(item));
-        }
-      }
-    }
-    return ordens;
   }
 
-  /// Autoriza ou retira a autorização de uma ordem de compra (`PUT /api/ordens-compra/{id}`).
   Future<OrdemCompra> atualizarStatusOrdemCompra(
     OrdemCompra ordem, {
     required String novoStatus,
     int? aprovadorId,
-  }) async {
-    final json = await _api.put(
-      '/ordens-compra/${ordem.id}',
-      body: {
-        'status': novoStatus,
-        'aprovador_id': ?aprovadorId,
-        'data_autorizacao': novoStatus == 'autorizado'
-            ? DateTime.now().toIso8601String()
-            : null,
-      },
-    );
-    final data = json['data'];
-    if (data is Map<String, dynamic>) {
-      return OrdemCompra.fromMap(data);
-    }
-    return OrdemCompra(
-      id: ordem.id,
-      numero: ordem.numero,
-      fornecedorNome: ordem.fornecedorNome,
-      compradorNome: ordem.compradorNome,
-      dataEmissao: ordem.dataEmissao,
-      valorTotal: ordem.valorTotal,
-      status: novoStatus,
-      dataAutorizacao:
-          novoStatus == 'autorizado' ? DateTime.now() : null,
-      itens: ordem.itens,
+  }) {
+    return _ordemRepo.atualizarStatus(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      ordem: ordem,
+      novoStatus: novoStatus,
+      aprovadorId: aprovadorId,
     );
   }
 
-  /// Lista as notificações do usuário logado (`GET /api/notificacoes`).
-  Future<List<Notificacao>> listarNotificacoes() async {
-    if (_modoTesteOffline) {
-      return const [];
-    }
-
-    final json = await _api.get('/notificacoes');
-    final rawList = json['data'];
-    final notificacoes = <Notificacao>[];
-    if (rawList is List) {
-      for (final item in rawList) {
-        if (item is Map<String, dynamic>) {
-          notificacoes.add(Notificacao.fromMap(item));
-        }
-      }
-    }
-    return notificacoes;
+  Future<List<Notificacao>> listarNotificacoes() {
+    return _notificacaoRepo.sincronizar(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      modoTesteOffline: _modoTesteOffline,
+    );
   }
 
-  /// Marca uma notificação específica como lida (`POST /api/notificacoes/{id}/lida`).
-  Future<void> marcarNotificacaoLida(int id) async {
-    if (_modoTesteOffline) return;
-    await _api.post('/notificacoes/$id/lida');
+  Future<void> marcarNotificacaoLida(int id) {
+    return _notificacaoRepo.registrarLeitura(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      modoTesteOffline: _modoTesteOffline,
+      id: id,
+    );
   }
 
-  /// Marca todas as notificações do usuário como lidas (`POST /api/notificacoes/marcar-todas`).
-  Future<void> marcarTodasNotificacoesLidas() async {
-    if (_modoTesteOffline) return;
-    await _api.post('/notificacoes/marcar-todas');
+  Future<void> marcarTodasNotificacoesLidas() {
+    return _notificacaoRepo.registrarLeituraDeTodas(
+      api: _api,
+      usarBancoLocal: _usarBancoLocal,
+      modoTesteOffline: _modoTesteOffline,
+    );
   }
 
-  /// Lista os estabelecimentos da empresa ativa (`GET /api/estabelecimentos`).
+  Future<int> contarOperacoesPendentes() async {
+    if (_modoTesteOffline || !_usarBancoLocal) return 0;
+    return _filaRepo.contarPendentes();
+  }
+
+  Future<int> sincronizarFilaPendente() async {
+    if (_modoTesteOffline || !_usarBancoLocal) return 0;
+    return _filaRepo.sincronizarPendentes(
+      api: _api,
+      solicitacaoRepository: _solicitacaoRepo,
+    );
+  }
+
   Future<List<OpcaoEstabelecimento>> listarEstabelecimentos() async {
     if (_modoTesteOffline) {
       return OpcaoEstabelecimento.padrao;
     }
 
-    final json = await _api.get('/estabelecimentos');
-    final rawList = json['data'];
-    final lista = <OpcaoEstabelecimento>[];
-    if (rawList is List) {
-      for (final item in rawList) {
-        if (item is Map<String, dynamic>) {
-          lista.add(OpcaoEstabelecimento.fromMap(item));
+    try {
+      final json = await _api.get('/estabelecimentos');
+      final rawList = json['data'];
+      final lista = <OpcaoEstabelecimento>[];
+      if (rawList is List) {
+        for (final item in rawList) {
+          if (item is Map<String, dynamic>) {
+            lista.add(OpcaoEstabelecimento.fromMap(item));
+          }
         }
       }
+      return lista;
+    } on AuthApiException catch (e) {
+      if (e.semConexao || e.statusCode == 401) rethrow;
+      final json = await _api.get('/auth/contextos');
+      return AuthRepository.extrairEstabelecimentosDeContextos(
+        json,
+        empresaIdPreferencial: TokenStorage.instance.sessao?.empresaId,
+      );
     }
-    return lista;
-  }
-
-  Solicitacao _mesclarSolicitacaoConfirmada({
-    required Solicitacao confirmada,
-    Solicitacao? rascunho,
-    String? motivoCancelamento,
-  }) {
-    final itensMesclados = confirmada.itens.isNotEmpty
-        ? confirmada.itens
-        : (rascunho?.itens ?? const <SolicitacaoItem>[]);
-
-    return Solicitacao(
-      idLocal: rascunho?.idLocal ?? confirmada.idLocal,
-      idServidor: confirmada.idServidor ?? confirmada.numero,
-      numero: confirmada.numero ?? rascunho?.numero,
-      departamentoId: confirmada.departamentoId,
-      solicitanteNome: confirmada.solicitanteNome.isNotEmpty
-          ? confirmada.solicitanteNome
-          : (rascunho?.solicitanteNome ?? ''),
-      justificativa: confirmada.justificativa.isNotEmpty
-          ? confirmada.justificativa
-          : (rascunho?.justificativa ?? ''),
-      status: confirmada.status,
-      dataAbertura: confirmada.dataAbertura,
-      dataAutorizacao: confirmada.dataAutorizacao,
-      autorizadoPor: confirmada.autorizadoPor ?? rascunho?.autorizadoPor,
-      motivoCancelamento:
-          motivoCancelamento ??
-          confirmada.motivoCancelamento ??
-          rascunho?.motivoCancelamento,
-      situacaoEnvio: 'sincronizado',
-      itens: itensMesclados,
-    );
   }
 }

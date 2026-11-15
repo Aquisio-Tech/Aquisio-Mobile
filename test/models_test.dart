@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:aquisio_mobile/data/auth_api_client.dart';
 import 'package:aquisio_mobile/model/categoria.dart';
 import 'package:aquisio_mobile/model/fila_sincronizacao.dart';
 import 'package:aquisio_mobile/model/notificacao.dart';
@@ -6,6 +9,7 @@ import 'package:aquisio_mobile/model/produto.dart';
 import 'package:aquisio_mobile/model/sessao.dart';
 import 'package:aquisio_mobile/model/solicitacao.dart';
 import 'package:aquisio_mobile/model/solicitacao_item.dart';
+import 'package:aquisio_mobile/repository/aquisio_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -152,5 +156,123 @@ void main() {
       criadoEm: DateTime.utc(2026, 11, 2, 18),
     );
     expect(FilaSincronizacao.fromMap(fila.toMap()).dados['justificativa'], 'Teste offline');
+  });
+
+  test('Solicitacao.fromMap aceita variacoes de payload da API sem quebrar', () {
+    final solicitacao = Solicitacao.fromMap({
+      'id': 88,
+      'numero': 88,
+      'departamento_solicitante': {'id': 7, 'nome': 'Compras'},
+      'justificativa': 'Compra emergencial',
+      'created_at': '2026-11-12T14:30:00Z',
+      'itens': [
+        {
+          'id': 301,
+          'quantidade': '2,5',
+          'status': 1,
+          'produto': {
+            'id': 9,
+            'codigo': 'P-0009',
+            'nome': 'Monitor 24"',
+            'categoria_nome': 'TI',
+          },
+        },
+      ],
+    });
+
+    expect(solicitacao.idServidor, 88);
+    expect(solicitacao.departamentoId, 7);
+    expect(solicitacao.situacaoEnvio, 'sincronizado');
+    expect(solicitacao.itens, hasLength(1));
+    expect(solicitacao.itens.first.produtoId, 9);
+    expect(solicitacao.itens.first.quantidade, 2.5);
+    expect(solicitacao.itens.first.status, 'aberto');
+    expect(solicitacao.itens.first.produto?.categoria?.id, 0);
+  });
+
+  test('AuthApiClient diferencia timeout de falha de conexao', () async {
+    final client = AuthApiClient(
+      candidateBaseUrls: const ['http://127.0.0.1:8090/api'],
+      transport: (_, _, _, _) async {
+        throw TimeoutException('Tempo limite');
+      },
+    );
+
+    await expectLater(
+      () => client.get('/estabelecimentos'),
+      throwsA(
+        isA<AuthApiException>()
+            .having((e) => e.semConexao, 'semConexao', isTrue)
+            .having(
+              (e) => e.message,
+              'message',
+              contains('demorou para responder'),
+            ),
+      ),
+    );
+  });
+
+  test('AquisioRepository.listarEstabelecimentos usa /auth/contextos no erro 500 e propaga 401', () async {
+    final chamadas = <String>[];
+    var statusEstab = 500;
+    final client = AuthApiClient(
+      candidateBaseUrls: const ['http://127.0.0.1:8090/api'],
+      transport: (method, uri, headers, body) async {
+        chamadas.add('$method ${uri.path}');
+        if (uri.path.endsWith('/estabelecimentos')) {
+          return ApiResponse(
+            statusCode: statusEstab,
+            body: {
+              'message': statusEstab == 500
+                  ? 'Column status is ambiguous'
+                  : 'Unauthenticated.',
+            },
+          );
+        }
+        return const ApiResponse(
+          statusCode: 200,
+          body: {
+            'data': [
+              {
+                'id': 1,
+                'estabelecimentos': [
+                  {
+                    'id': 2,
+                    'codigo': 'FILIAL-01',
+                    'nome': 'Filial Sul',
+                    'cnpj': '12345678000199',
+                    'cidade': 'Curitiba',
+                    'uf': 'PR',
+                  },
+                ],
+              },
+            ],
+            'contexto': {'empresa_id': 1, 'estabelecimento_id': 2},
+          },
+        );
+      },
+    );
+
+    final repo = AquisioRepository(
+      apiClient: client,
+      modoTesteOffline: false,
+    );
+    final estabs = await repo.listarEstabelecimentos();
+
+    expect(chamadas, ['GET /api/estabelecimentos', 'GET /api/auth/contextos']);
+    expect(estabs, hasLength(1));
+    expect(estabs.first.id, 2);
+    expect(estabs.first.codigo, 'FILIAL-01');
+    expect(estabs.first.nome, 'Filial Sul');
+
+    chamadas.clear();
+    statusEstab = 401;
+    await expectLater(
+      repo.listarEstabelecimentos,
+      throwsA(
+        isA<AuthApiException>().having((e) => e.statusCode, 'statusCode', 401),
+      ),
+    );
+    expect(chamadas, ['GET /api/estabelecimentos']);
   });
 }

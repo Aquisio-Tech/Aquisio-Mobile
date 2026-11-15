@@ -51,7 +51,7 @@ class Produto {
       categoriaRelacionada = Categoria.fromMap(rawCategoria);
     } else if (map['categoria_nome'] != null) {
       categoriaRelacionada = Categoria(
-        id: int.parse(map['categoria_id'].toString()),
+        id: int.tryParse((map['categoria_id'] ?? 0).toString()) ?? 0,
         nome: map['categoria_nome'].toString(),
       );
     }
@@ -60,13 +60,14 @@ class Produto {
         _extrairSiglaUnidadePrincipal(map['unidades']);
 
     return Produto(
-      id: int.parse(map['id'].toString()),
+      id: int.tryParse((map['id'] ?? 0).toString()) ?? 0,
       codigo: (map['codigo'] ?? '').toString(),
       nome: (map['nome'] ?? '').toString(),
       descricao: map['descricao']?.toString(),
-      categoriaId: int.parse(
-        (map['categoria_id'] ?? categoriaRelacionada?.id ?? 0).toString(),
-      ),
+      categoriaId: int.tryParse(
+            (map['categoria_id'] ?? categoriaRelacionada?.id ?? 0).toString(),
+          ) ??
+          0,
       unidadeSigla: sigla,
       status: map['status'] == null || map['status'] == 1 || map['status'] == true,
       categoria: categoriaRelacionada,

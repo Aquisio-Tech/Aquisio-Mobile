@@ -91,6 +91,12 @@ class Solicitacao {
     final statusCapa = (map['status'] ?? 'aberto').toString();
     final rawSolicitante = map['usuario_solicitante'];
     final rawGerente = map['gerente_responsavel'];
+    final rawDepartamento = map['departamento_solicitante'] ?? map['departamento'];
+    final rawDepartamentoId = map['departamento_id'] ??
+        map['departamento_solicitante_id'] ??
+        (rawDepartamento is Map<String, dynamic> ? rawDepartamento['id'] : null);
+    final rawDataAbertura =
+        map['data_abertura'] ?? map['criado_em'] ?? map['created_at'];
 
     List<SolicitacaoItem> itensCarregados = itens ?? const [];
     if (itens == null && map['itens'] is List) {
@@ -119,9 +125,7 @@ class Solicitacao {
       numero: map['numero'] != null
           ? int.tryParse(map['numero'].toString())
           : null,
-      departamentoId: int.parse(
-        (map['departamento_id'] ?? map['departamento_solicitante_id']).toString(),
-      ),
+      departamentoId: int.tryParse((rawDepartamentoId ?? 1).toString()) ?? 1,
       solicitanteNome: (map['solicitante_nome'] ??
               (rawSolicitante is Map<String, dynamic>
                   ? rawSolicitante['nome']
@@ -129,9 +133,9 @@ class Solicitacao {
           .toString(),
       justificativa: (map['justificativa'] ?? '').toString(),
       status: statusCapa,
-      dataAbertura: DateTime.parse(
-        (map['data_abertura'] ?? map['criado_em']).toString(),
-      ),
+      dataAbertura: rawDataAbertura != null
+          ? (DateTime.tryParse(rawDataAbertura.toString()) ?? DateTime.now())
+          : DateTime.now(),
       dataAutorizacao: map['data_autorizacao'] != null
           ? DateTime.tryParse(map['data_autorizacao'].toString())
           : null,

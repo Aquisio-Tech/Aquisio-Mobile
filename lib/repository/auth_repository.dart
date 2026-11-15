@@ -5,6 +5,7 @@ import '../data/token_storage.dart';
 import '../model/sessao.dart';
 import '../telas/estabelecimento/tela_selecao_estabelecimento.dart';
 import '../telas/produtos/tela_busca_produtos.dart';
+import 'sessao_repository.dart';
 
 /// Resultado completo do login com a sessão autenticada e as unidades disponíveis.
 class ResultadoAutenticacao {
@@ -24,9 +25,15 @@ class AuthRepository {
   AuthRepository({
     AuthApiClient? apiClient,
     TokenStorage? tokenStorage,
+    SessaoRepository? sessaoRepository,
     bool? modoTesteOffline,
   }) : _api = apiClient ?? AuthApiClient(),
        _storage = tokenStorage ?? TokenStorage.instance,
+       _sessaoRepository =
+           sessaoRepository ??
+           (Platform.environment.containsKey('FLUTTER_TEST')
+               ? null
+               : SessaoRepository()),
        _modoTesteOffline =
            modoTesteOffline ??
            (apiClient == null &&
@@ -36,6 +43,7 @@ class AuthRepository {
 
   final AuthApiClient _api;
   final TokenStorage _storage;
+  final SessaoRepository? _sessaoRepository;
   final bool _modoTesteOffline;
 
   /// Autentica o usuário na API (`POST /api/auth/login`) e carrega seus estabelecimentos (`GET /api/auth/contextos`).
@@ -127,6 +135,7 @@ class AuthRepository {
       sessao: sessaoFinal,
       manterConectado: manterConectado,
     );
+    await _persistirSessaoLocal(sessaoFinal);
 
     return ResultadoAutenticacao(
       sessao: sessaoFinal,
@@ -176,6 +185,7 @@ class AuthRepository {
     );
 
     await _storage.atualizarSessao(atualizada);
+    await _persistirSessaoLocal(atualizada);
     return atualizada;
   }
 
@@ -192,20 +202,7 @@ class AuthRepository {
     );
   }
 
-  /// Valida um token de recuperação de senha (`POST /api/auth/validar-token`).
-  Future<bool> validarTokenRecuperacao(String token) async {
-    if (_modoTesteOffline) {
-      return true;
-    }
-
-    final resposta = await _api.post(
-      '/auth/validar-token',
-      body: {'token': token.trim()},
-    );
-    return resposta['valido'] == true;
-  }
-
-  /// Redefine a senha usando o token recebido por e-mail (`POST /api/auth/redefinir-senha`).
+  /// Redefine a senha utilizando o token recebido por e-mail (`POST /api/auth/redefinir-senha`).
   Future<void> redefinirSenha({
     required String token,
     required String novaSenha,
@@ -258,9 +255,30 @@ class AuthRepository {
     }
     CatalogoProdutosPadrao.limparCache();
     await _storage.limpar();
+    try {
+      await _sessaoRepository?.limpar();
+    } catch (_) {}
   }
 
-  _ContextoExtraido _extrairContextos(
+  Future<void> _persistirSessaoLocal(Sessao sessao) async {
+    try {
+      await _sessaoRepository?.salvar(sessao);
+    } catch (_) {}
+  }
+
+  /// Extrai a lista de estabelecimentos da empresa ativa a partir do JSON
+  /// retornado por `GET /api/auth/contextos`.
+  static List<OpcaoEstabelecimento> extrairEstabelecimentosDeContextos(
+    Map<String, dynamic> json, {
+    int? empresaIdPreferencial,
+  }) {
+    return _extrairContextos(
+      json,
+      empresaIdPreferencial: empresaIdPreferencial,
+    ).estabelecimentos;
+  }
+
+  static _ContextoExtraido _extrairContextos(
     Map<String, dynamic> json, {
     int? empresaIdPreferencial,
   }) {
@@ -323,35 +341,37 @@ class AuthRepository {
     final prefixo = email.split('@').first;
     final partes = prefixo
         .split(RegExp(r'[._-]+'))
-        .where((parte) => parte.isNotEmpty)
-        .map(
-          (parte) =>
-              parte[0].toUpperCase() + parte.substring(1).toLowerCase(),
-        )
+        .where((p) => p.isNotEmpty)
         .toList();
-    final nomeExibicao = partes.isEmpty ? 'Colaborador' : partes.join(' ');
+    final nomeFormatado = partes.isEmpty
+        ? 'Usuário AQUISIO'
+        : partes
+              .map(
+                (p) => '${p[0].toUpperCase()}${p.substring(1).toLowerCase()}',
+              )
+              .join(' ');
 
-    final emailMin = email.toLowerCase();
     final ehGerenteCompras =
-        emailMin.contains('compras') && emailMin.contains('gerente');
-    final ehGerente = ehGerenteCompras || emailMin.contains('gerente');
+        email.contains('compras') || email.contains('diretor');
+    final ehGerente = ehGerenteCompras || email.contains('gerente');
+
+    final permissoes = <String>[
+      'solicitacoes.view',
+      'solicitacoes.create',
+      if (ehGerente) 'solicitacoes.authorize',
+      if (ehGerenteCompras) 'ordens.authorize',
+    ];
 
     return Sessao(
       usuarioId: 1,
-      nome: nomeExibicao,
+      nome: nomeFormatado,
       email: email,
-      perfil: ehGerente ? 'gerente' : 'usuario',
-      permissoes: [
-        'dashboard.view',
-        'produtos.view',
-        'solicitacoes.view',
-        if (ehGerente) 'solicitacoes.authorize',
-        if (ehGerenteCompras) 'ordens.authorize',
-      ],
+      perfil: ehGerente ? 'gerente' : 'funcionario',
+      permissoes: permissoes,
       empresaId: 1,
-      departamentoId: 10,
-      departamentoNome: ehGerenteCompras ? 'Compras' : 'Operações',
-      departamentoCodigo: ehGerenteCompras ? 'compras' : 'operacoes',
+      departamentoId: ehGerenteCompras ? 10 : 1,
+      departamentoNome: ehGerenteCompras ? 'Compras & Suprimentos' : 'TI',
+      departamentoCodigo: ehGerenteCompras ? 'compras' : 'ti',
       ultimaSincronizacao: DateTime.now(),
     );
   }
@@ -364,10 +384,9 @@ class _ContextoExtraido {
   final List<OpcaoEstabelecimento> estabelecimentos;
 
   const _ContextoExtraido({
-    required this.empresaId,
-    required this.estabelecimentoId,
-    required this.estabelecimentoNome,
-    required this.estabelecimentos,
+    this.empresaId,
+    this.estabelecimentoId,
+    this.estabelecimentoNome,
+    this.estabelecimentos = const [],
   });
 }
-

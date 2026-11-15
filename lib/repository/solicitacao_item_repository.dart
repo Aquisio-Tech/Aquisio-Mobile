@@ -1,0 +1,96 @@
+import '../data/dao/produto_dao.dart';
+import '../data/dao/solicitacao_item_dao.dart';
+import '../model/solicitacao_item.dart';
+
+/// Repository da tabela `solicitacao_item` (itens da solicitação, vínculo com produto e travas de status).
+class SolicitacaoItemRepository {
+  final SolicitacaoItemDAO _dao = SolicitacaoItemDAO();
+  final ProdutoDAO _produtoDao = ProdutoDAO();
+
+  /// Lista os itens de uma solicitação acoplando os dados do `Produto` local.
+  Future<List<SolicitacaoItem>> listarPorSolicitacao(
+    int solicitacaoIdLocal, {
+    bool incluirCancelados = true,
+  }) async {
+    final itens = await _dao.listarPorSolicitacao(
+      solicitacaoIdLocal,
+      incluirCancelados: incluirCancelados,
+    );
+    if (itens.isEmpty) return const [];
+
+    final produtos = await _produtoDao.pesquisar(apenasAtivos: false);
+    final produtosPorId = {for (final p in produtos) p.id: p};
+
+    return [
+      for (final item in itens)
+        produtosPorId[item.produtoId] == null
+            ? item
+            : SolicitacaoItem(
+                idLocal: item.idLocal,
+                solicitacaoId: item.solicitacaoId,
+                idServidor: item.idServidor,
+                numeroItem: item.numeroItem,
+                produtoId: item.produtoId,
+                quantidade: item.quantidade,
+                observacao: item.observacao,
+                status: item.status,
+                produto: produtosPorId[item.produtoId],
+              ),
+    ];
+  }
+
+  /// Substitui os itens vinculados a uma solicitação (`solicitacao_id`).
+  Future<List<SolicitacaoItem>> substituirPorSolicitacao(
+    int solicitacaoIdLocal,
+    List<SolicitacaoItem> itens,
+  ) async {
+    await _dao.deletarPorSolicitacao(solicitacaoIdLocal);
+    final salvos = <SolicitacaoItem>[];
+    for (var i = 0; i < itens.length; i++) {
+      final item = itens[i];
+      final numeroItem = item.numeroItem > 0 ? item.numeroItem : i + 1;
+      final novo = SolicitacaoItem(
+        solicitacaoId: solicitacaoIdLocal,
+        idServidor: item.idServidor,
+        numeroItem: numeroItem,
+        produtoId: item.produtoId,
+        quantidade: item.quantidade,
+        observacao: item.observacao,
+        status: item.status,
+        produto: item.produto,
+      );
+      final idItem = await _dao.inserir(novo);
+      salvos.add(
+        SolicitacaoItem(
+          idLocal: idItem,
+          solicitacaoId: solicitacaoIdLocal,
+          idServidor: item.idServidor,
+          numeroItem: numeroItem,
+          produtoId: item.produtoId,
+          quantidade: item.quantidade,
+          observacao: item.observacao,
+          status: item.status,
+          produto: item.produto,
+        ),
+      );
+    }
+    return salvos;
+  }
+
+  /// Cancela um item específico e retorna quantos itens ativos ainda restam na solicitação.
+  Future<int> cancelarItem(int idLocal, {required int solicitacaoIdLocal}) async {
+    await _dao.cancelarItem(idLocal);
+    return _dao.contarItensAtivos(solicitacaoIdLocal);
+  }
+
+  /// Cancela todos os itens vinculados à solicitação.
+  Future<void> cancelarTodosDaSolicitacao(int solicitacaoIdLocal) =>
+      _dao.cancelarTodosDaSolicitacao(solicitacaoIdLocal);
+
+  /// Verifica se algum item já entrou em cotação, ordem de compra ou foi concluído.
+  Future<bool> possuiItemEmCotacaoOuOrdem(int solicitacaoIdLocal) =>
+      _dao.possuiItemEmCotacaoOuOrdem(solicitacaoIdLocal);
+
+  /// Limpa todos os itens solicitados.
+  Future<void> limpar() => _dao.limpar();
+}

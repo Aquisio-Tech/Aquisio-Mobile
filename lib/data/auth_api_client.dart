@@ -59,8 +59,8 @@ class AuthApiClient {
   AuthApiClient({
     List<String>? candidateBaseUrls,
     this._transport,
-    this.timeout = const Duration(seconds: 25),
-    this.connectionTimeout = const Duration(seconds: 6),
+    this.timeout = const Duration(seconds: 150),
+    this.connectionTimeout = const Duration(seconds: 10),
   }) : _candidateBaseUrls = candidateBaseUrls ?? ApiConfig.urlsCandidatas;
 
   final List<String> _candidateBaseUrls;
@@ -193,6 +193,7 @@ class AuthApiClient {
     ];
 
     Object? ultimoErroRede;
+    String? urlComTimeout;
 
     for (final baseUrl in urls) {
       var uri = Uri.parse('$baseUrl$cleanPath');
@@ -218,6 +219,7 @@ class AuthApiClient {
         ultimoErroRede = e;
       } on TimeoutException catch (e) {
         ultimoErroRede = e;
+        urlComTimeout ??= baseUrl;
       } on HandshakeException catch (e) {
         ultimoErroRede = e;
       } on HttpException catch (e) {
@@ -225,9 +227,12 @@ class AuthApiClient {
       }
     }
 
+    final mensagemErro = urlComTimeout != null
+        ? 'O servidor ($urlComTimeout) demorou para responder. Verifique se a API está sobrecarregada e tente novamente.'
+        : 'Não foi possível conectar ao servidor (${urls.first}). Verifique sua conexão ou se a API está em execução.';
+
     throw AuthApiException(
-      message:
-          'Não foi possível conectar ao servidor (${urls.first}). Verifique sua conexão ou se a API está em execução.',
+      message: mensagemErro,
       semConexao: true,
       errors: ultimoErroRede != null
           ? {'rede': [ultimoErroRede.toString()]}
