@@ -1,0 +1,90 @@
+import 'package:flutter/material.dart';
+
+import '../tema/cores.dart';
+
+/// Formata valores monetários em Real brasileiro (`R$ 1.234,56`).
+String formatarMoedaPtBr(double valor) {
+  final sinal = valor < 0 ? '-' : '';
+  final partes = valor.abs().toStringAsFixed(2).split('.');
+  final inteira = partes[0];
+  final buffer = StringBuffer();
+  for (int i = 0; i < inteira.length; i++) {
+    if (i > 0 && (inteira.length - i) % 3 == 0) {
+      buffer.write('.');
+    }
+    buffer.write(inteira[i]);
+  }
+  return '${sinal}R\$ $buffer,${partes[1]}';
+}
+
+/// Pílula visual padronizada para status de solicitações e ordens de compra.
+class PilulaStatusCompra extends StatelessWidget {
+  const PilulaStatusCompra({super.key, required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (rotulo, fundo, borda, texto) = switch (status) {
+      'autorizado' => (
+        'Autorizada',
+        CoresAquisio.sucessoFundo,
+        CoresAquisio.sucessoBorda,
+        CoresAquisio.sucesso,
+      ),
+      'enviado' => (
+        'Enviada',
+        CoresAquisio.primariaClara,
+        CoresAquisio.infoBorda,
+        CoresAquisio.primaria,
+      ),
+      'em_cotacao' => (
+        'Em cotação',
+        CoresAquisio.primariaClara,
+        CoresAquisio.infoBorda,
+        CoresAquisio.primaria,
+      ),
+      'parcialmente_atendido' => (
+        'Parcial',
+        CoresAquisio.avisoFundo,
+        CoresAquisio.avisoBorda,
+        CoresAquisio.aviso,
+      ),
+      'concluido' => (
+        'Concluída',
+        CoresAquisio.superficieSuave,
+        CoresAquisio.borda,
+        CoresAquisio.textoSecundario,
+      ),
+      'cancelado' => (
+        'Cancelada',
+        CoresAquisio.erroFundo,
+        CoresAquisio.erroBorda,
+        CoresAquisio.erroTexto,
+      ),
+      _ => (
+        'Aberta',
+        CoresAquisio.avisoFundo,
+        CoresAquisio.avisoBorda,
+        CoresAquisio.aviso,
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: fundo,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: borda),
+      ),
+      child: Text(
+        rotulo,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: texto,
+        ),
+      ),
+    );
+  }
+}

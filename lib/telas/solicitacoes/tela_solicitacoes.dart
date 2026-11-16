@@ -498,11 +498,12 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
               ),
               suffixIcon: _buscaCtrl.text.isNotEmpty
                   ? IconButton(
+                      tooltip: 'Limpar filtro',
                       onPressed: () => setState(() => _buscaCtrl.clear()),
-                      icon: const Icon(
-                        Icons.close,
-                        size: 16,
-                        color: CoresAquisio.textoSuave,
+                      icon: _iconeSvg(
+                        'iconeApagar.svg',
+                        tamanho: 16,
+                        cor: CoresAquisio.textoSuave,
                       ),
                     )
                   : null,

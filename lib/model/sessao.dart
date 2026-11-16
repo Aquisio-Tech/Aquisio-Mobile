@@ -51,9 +51,15 @@ class Sessao {
   /// Libera a autorização de ordens de compra para gerentes de compras e administradores.
   bool get podeAutorizarOrdensCompra {
     if (perfil == 'administrador' || perfil == 'superadmin') return true;
-    final codigo = departamentoCodigo?.toLowerCase();
-    final ehCompras = codigo == null || codigo == 'compras';
-    return (temPermissao('ordens.authorize') || perfil == 'gerente') && ehCompras;
+    final codigo = departamentoCodigo?.trim().toLowerCase();
+    final nomeDepto = departamentoNome?.trim().toLowerCase();
+    final ehCompras =
+        codigo == null ||
+        codigo == 'compras' ||
+        codigo == 'com' ||
+        nomeDepto == 'compras';
+    return (temPermissao('ordens.authorize') || perfil == 'gerente') &&
+        ehCompras;
   }
 
   /// Compradores, administradores e o setor de compras visualizam solicitações de todos os departamentos.
@@ -63,8 +69,12 @@ class Sessao {
         perfil == 'comprador') {
       return true;
     }
-    final codigo = departamentoCodigo?.toLowerCase();
-    return codigo == 'compras' || codigo == 'ti';
+    final codigo = departamentoCodigo?.trim().toLowerCase();
+    final nomeDepto = departamentoNome?.trim().toLowerCase();
+    return codigo == 'compras' ||
+        codigo == 'com' ||
+        codigo == 'ti' ||
+        nomeDepto == 'compras';
   }
 
   /// Converte para o formato da tabela `sessao` no SQLite.

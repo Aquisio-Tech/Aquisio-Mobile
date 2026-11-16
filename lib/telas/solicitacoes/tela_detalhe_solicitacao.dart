@@ -24,6 +24,8 @@ class TelaDetalheSolicitacao extends StatefulWidget {
     required this.sessao,
     required this.solicitacao,
     this.semConexao = false,
+    this.proximoIdLocal,
+    this.proximoNumeroServidor,
     this.aoAtualizarSolicitacao,
   });
 
@@ -35,6 +37,12 @@ class TelaDetalheSolicitacao extends StatefulWidget {
 
   /// Indica se o aparelho opera sem internet no momento.
   final bool semConexao;
+
+  /// Próximo identificador local livre ao repetir uma solicitação.
+  final int? proximoIdLocal;
+
+  /// Próximo número sugerido caso a repetição ocorra no modo offline de teste.
+  final int? proximoNumeroServidor;
 
   /// Callback acionado quando a solicitação for editada, cancelada ou tiver item alterado.
   final ValueChanged<Solicitacao>? aoAtualizarSolicitacao;
@@ -156,12 +164,16 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
   }
 
   Future<void> _repetirSolicitacao() async {
+    final fallbackId = DateTime.now().millisecondsSinceEpoch % 1000000;
     final nova = await Navigator.of(context).push<Solicitacao>(
       MaterialPageRoute<Solicitacao>(
         builder: (_) => TelaFormularioSolicitacao(
           sessao: widget.sessao,
           solicitacaoBaseRepeticao: _solicitacao,
           semConexao: widget.semConexao,
+          proximoIdLocal: widget.proximoIdLocal ?? fallbackId,
+          proximoNumeroServidor:
+              widget.proximoNumeroServidor ?? (1000 + fallbackId),
         ),
       ),
     );
@@ -262,7 +274,28 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
             },
             rascunho: atualizada,
           );
-        } catch (_) {}
+        } on AuthApiException catch (e) {
+          if (!e.semConexao && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(e.message),
+                backgroundColor: CoresAquisio.erro,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+            return;
+          }
+        } catch (_) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Não foi possível cancelar o item no servidor.'),
+              backgroundColor: CoresAquisio.erro,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          return;
+        }
       }
     }
 
@@ -417,7 +450,17 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
           );
           return;
         }
-      } catch (_) {}
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível cancelar a solicitação no servidor.'),
+            backgroundColor: CoresAquisio.erro,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
     }
 
     if (!mounted) return;
@@ -433,7 +476,30 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  bool _itemEmAndamentoCompras(SolicitacaoItem item) {
+    return item.status == 'em_cotacao' ||
+        item.status == 'em_ordem' ||
+        item.status == 'concluido';
+  }
+
+  bool _podeRetirarAutorizacao(Solicitacao sol) {
+    if (!widget.sessao.podeAutorizarSolicitacoes) return false;
+    if (sol.status != 'autorizado') return false;
+    return !sol.itens.any(_itemEmAndamentoCompras);
+  }
+
   Future<void> _autorizarSolicitacao() async {
+    if (widget.semConexao) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('A autorização requer conexão ativa com o servidor.'),
+          backgroundColor: CoresAquisio.aviso,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     Solicitacao atualizada = Solicitacao(
       idLocal: _solicitacao.idLocal,
       idServidor: _solicitacao.idServidor,
@@ -447,7 +513,22 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       autorizadoPor: widget.sessao.nome,
       motivoCancelamento: _solicitacao.motivoCancelamento,
       situacaoEnvio: 'sincronizado',
-      itens: _solicitacao.itens,
+      itens: [
+        for (final item in _solicitacao.itens)
+          item.status == 'aberto'
+              ? SolicitacaoItem(
+                  idLocal: item.idLocal,
+                  solicitacaoId: item.solicitacaoId,
+                  idServidor: item.idServidor,
+                  numeroItem: item.numeroItem,
+                  produtoId: item.produtoId,
+                  quantidade: item.quantidade,
+                  observacao: item.observacao,
+                  status: 'autorizado',
+                  produto: item.produto,
+                )
+              : item,
+      ],
     );
 
     if (!widget.semConexao &&
@@ -479,6 +560,87 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       const SnackBar(
         content: Text('Solicitação autorizada com sucesso.'),
         backgroundColor: CoresAquisio.sucesso,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _retirarAutorizacaoSolicitacao() async {
+    if (widget.semConexao) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'A retirada de autorização requer conexão ativa com o servidor.',
+          ),
+          backgroundColor: CoresAquisio.aviso,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    Solicitacao atualizada = Solicitacao(
+      idLocal: _solicitacao.idLocal,
+      idServidor: _solicitacao.idServidor,
+      numero: _solicitacao.numero,
+      departamentoId: _solicitacao.departamentoId,
+      solicitanteNome: _solicitacao.solicitanteNome,
+      justificativa: _solicitacao.justificativa,
+      status: 'aberto',
+      dataAbertura: _solicitacao.dataAbertura,
+      situacaoEnvio: 'sincronizado',
+      itens: [
+        for (final item in _solicitacao.itens)
+          item.status == 'autorizado'
+              ? SolicitacaoItem(
+                  idLocal: item.idLocal,
+                  solicitacaoId: item.solicitacaoId,
+                  idServidor: item.idServidor,
+                  numeroItem: item.numeroItem,
+                  produtoId: item.produtoId,
+                  quantidade: item.quantidade,
+                  observacao: item.observacao,
+                  status: 'aberto',
+                  produto: item.produto,
+                )
+              : item,
+      ],
+    );
+
+    if (!AquisioRepository.instance.modoTesteOffline &&
+        (_solicitacao.idServidor ?? _solicitacao.numero) != null) {
+      final idServidor = (_solicitacao.idServidor ?? _solicitacao.numero)!;
+      try {
+        atualizada = await AquisioRepository.instance.atualizarSolicitacao(
+          idServidor,
+          {
+            'status': 'aberto',
+            'gerente_responsavel_id': null,
+            'data_autorizacao': null,
+          },
+          rascunho: atualizada,
+        );
+      } on AuthApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: CoresAquisio.erro,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    setState(() => _solicitacao = atualizada);
+    widget.aoAtualizarSolicitacao?.call(atualizada);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Autorização da solicitação retirada.'),
+        backgroundColor: CoresAquisio.aviso,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -531,20 +693,23 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
         ),
       ),
       body: FundoQuadriculado(
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          children: [
-            if (aguardaEnvio) ...[
-              _painelAvisoOffline(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (aguardaEnvio) ...[
+                _painelAvisoOffline(),
+                const SizedBox(height: 14),
+              ],
+              _cartaoDadosGerais(sol),
               const SizedBox(height: 14),
+              _cartaoItensSolicitados(sol),
+              const SizedBox(height: 20),
+              _barraAcoesInferior(sol),
+              const SizedBox(height: 16),
             ],
-            _cartaoDadosGerais(sol),
-            const SizedBox(height: 14),
-            _cartaoItensSolicitados(sol),
-            const SizedBox(height: 20),
-            _barraAcoesInferior(sol),
-            const SizedBox(height: 16),
-          ],
+          ),
         ),
       ),
     );
@@ -712,15 +877,19 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Itens Solicitados',
-                  style: TextStyle(
-                    fontFamily: 'Montserrat',
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: CoresAquisio.texto,
+                const Expanded(
+                  child: Text(
+                    'Itens Solicitados',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Montserrat',
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: CoresAquisio.texto,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -807,7 +976,10 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Text(
                       'Quantidade: ${_formatarQuantidade(item.quantidade)} $sigla',
@@ -817,7 +989,6 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
                         color: CoresAquisio.primaria,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     _pilulaStatus(item.status),
                   ],
                 ),
@@ -835,7 +1006,13 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
               ],
             ),
           ),
-          if (podeEditar && !ehCancelado && _solicitacao.itens.length > 1)
+          if ((podeEditar ||
+                  (widget.sessao.podeAutorizarSolicitacoes &&
+                      _solicitacao.status == 'autorizado' &&
+                      !_itemEmAndamentoCompras(item))) &&
+              !ehCancelado &&
+              _solicitacao.itens.where((i) => i.status != 'cancelado').length >
+                  1)
             IconButton(
               tooltip: 'Cancelar este item',
               onPressed: () => _cancelarItem(indice),
@@ -870,6 +1047,31 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
             style: FilledButton.styleFrom(
               backgroundColor: CoresAquisio.sucesso,
               foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (_podeRetirarAutorizacao(sol)) ...[
+          OutlinedButton.icon(
+            key: const Key('botao_detalhe_retirar_autorizacao'),
+            onPressed: _retirarAutorizacaoSolicitacao,
+            icon: _iconeSvg(
+              'iconeAtualizar.svg',
+              tamanho: 16,
+              cor: CoresAquisio.aviso,
+            ),
+            label: const Text(
+              'Retirar Autorização',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: CoresAquisio.aviso,
+              side: const BorderSide(color: CoresAquisio.avisoBorda),
+              backgroundColor: CoresAquisio.avisoFundo,
               padding: const EdgeInsets.symmetric(vertical: 13),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),

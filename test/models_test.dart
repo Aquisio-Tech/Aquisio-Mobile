@@ -61,6 +61,42 @@ void main() {
     final restaurada = Sessao.fromMap(sessao.toMap());
     expect(restaurada.permissoes, contains('ordens.authorize'));
     expect(restaurada.estabelecimentoNome, 'Filial Goiânia');
+
+    final gerenteComprasApiReal = Sessao.fromMap({
+      'usuario': {
+        'id': 850,
+        'nome': 'Mariana Souza',
+        'email': 'mariana.gerente@aquisio.com',
+        'perfil': 'gerente',
+        'empresa_id': 1,
+        'departamento_id': 3,
+        'departamento': {'id': 3, 'nome': 'Compras', 'codigo': 'COM'},
+      },
+      'permissions': ['solicitacoes.authorize', 'ordens.authorize'],
+    });
+    expect(gerenteComprasApiReal.podeAutorizarSolicitacoes, isTrue);
+    expect(gerenteComprasApiReal.podeAutorizarOrdensCompra, isTrue);
+    expect(gerenteComprasApiReal.visualizaTodasSolicitacoes, isTrue);
+
+    final gerenteTi = Sessao.fromMap({
+      'usuario': {
+        'id': 851,
+        'nome': 'Roberto TI',
+        'email': 'roberto.ti@aquisio.com',
+        'perfil': 'gerente',
+        'empresa_id': 1,
+        'departamento_id': 1,
+        'departamento': {
+          'id': 1,
+          'nome': 'Tecnologia da Informação',
+          'codigo': 'TI',
+        },
+      },
+      'permissions': ['solicitacoes.authorize', 'ordens.authorize'],
+    });
+    expect(gerenteTi.podeAutorizarSolicitacoes, isTrue);
+    expect(gerenteTi.podeAutorizarOrdensCompra, isFalse);
+    expect(gerenteTi.visualizaTodasSolicitacoes, isTrue);
   });
 
   test('Solicitacao e SolicitacaoItem funcionam offline e com JSON da API', () {

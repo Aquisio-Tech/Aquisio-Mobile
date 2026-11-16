@@ -8,6 +8,7 @@ import 'package:aquisio_mobile/model/solicitacao.dart';
 import 'package:aquisio_mobile/model/solicitacao_item.dart';
 import 'package:aquisio_mobile/repository/aquisio_repository.dart';
 import 'package:aquisio_mobile/repository/auth_repository.dart';
+import 'package:aquisio_mobile/telas/inicio/tela_inicio.dart';
 import 'package:aquisio_mobile/telas/login/tela_login.dart';
 import 'package:aquisio_mobile/telas/produtos/tela_busca_produtos.dart';
 import 'package:aquisio_mobile/telas/solicitacoes/tela_detalhe_solicitacao.dart';
@@ -700,6 +701,340 @@ void main() {
       await _tocarEm(tester, find.byKey(const Key('categoria_item_10')));
       await tester.pumpAndSettle();
       expect(find.text('Dell G15 ULTRA 7'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'TelaFormularioSolicitacao salva solicitacao online mesmo com resposta minima da API',
+    (tester) async {
+      final repoAnterior = AquisioRepository.instance;
+      addTearDown(() {
+        AquisioRepository.instance = repoAnterior;
+        CatalogoProdutosPadrao.limparCache();
+      });
+
+      final apiClient = AuthApiClient(
+        candidateBaseUrls: const ['http://localhost:8090/api'],
+        transport: (method, uri, headers, body) async {
+          if (uri.path.endsWith('/produtos')) {
+            return const ApiResponse(
+              statusCode: 200,
+              body: {
+                'data': [
+                  {
+                    'id': 501,
+                    'codigo': 'P-0501',
+                    'nome': 'Notebook Teste',
+                    'categoria_id': 10,
+                    'status': true,
+                    'categoria': {'id': 10, 'nome': 'Informática & TI'},
+                  },
+                ],
+              },
+            );
+          }
+          if (method == 'POST' && uri.path.endsWith('/solicitacoes')) {
+            return const ApiResponse(
+              statusCode: 201,
+              body: {'message': 'Solicitação criada com sucesso.'},
+            );
+          }
+          return const ApiResponse(statusCode: 200, body: {'data': []});
+        },
+      );
+
+      AquisioRepository.instance = AquisioRepository(
+        apiClient: apiClient,
+        modoTesteOffline: false,
+      );
+
+      const sessao = Sessao(
+        usuarioId: 10,
+        nome: 'Matheus Vieira',
+        email: 'matheus@aquisio.com',
+        perfil: 'funcionario',
+        empresaId: 1,
+        departamentoId: 3,
+      );
+
+      Solicitacao? resultado;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    resultado = await Navigator.of(context).push<Solicitacao>(
+                      MaterialPageRoute<Solicitacao>(
+                        builder: (_) => const TelaFormularioSolicitacao(
+                          sessao: sessao,
+                          proximoIdLocal: 42,
+                          proximoNumeroServidor: 500,
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Abrir Form'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await _tocarEm(tester, find.text('Abrir Form'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Adicionar Item'), findsOneWidget);
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_adicionar_item_solicitacao')),
+      );
+      await tester.pumpAndSettle();
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_buscar_produto_modal')),
+      );
+      await tester.pumpAndSettle();
+
+      await _tocarEm(tester, find.text('Notebook Teste').first);
+      await tester.pumpAndSettle();
+
+      await _tocarEm(tester, find.text('Salvar Item'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('campo_justificativa_solicitacao')),
+        'Reposição de notebook',
+      );
+      await tester.pump();
+
+      await _tocarEm(tester, find.byKey(const Key('botao_salvar_solicitacao')));
+      await tester.pumpAndSettle();
+
+      expect(resultado, isNotNull);
+      expect(resultado!.idLocal, 42);
+      expect(resultado!.situacaoEnvio, 'sincronizado');
+      expect(resultado!.itens, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'TelaDetalheSolicitacao respeita itens ativos ao cancelar e preserva IDs unicos ao repetir',
+    (tester) async {
+      const sessao = Sessao(
+        usuarioId: 10,
+        nome: 'Matheus Vieira',
+        email: 'matheus@aquisio.com',
+        perfil: 'funcionario',
+        empresaId: 1,
+        departamentoId: 3,
+      );
+
+      final solicitacao = Solicitacao(
+        idLocal: 5,
+        idServidor: 205,
+        numero: 205,
+        departamentoId: 3,
+        solicitanteNome: 'Matheus Vieira',
+        justificativa: 'Reposição de TI',
+        status: 'aberto',
+        dataAbertura: DateTime(2026, 11, 10),
+        situacaoEnvio: 'sincronizado',
+        itens: const [
+          SolicitacaoItem(
+            numeroItem: 1,
+            produtoId: 1,
+            quantidade: 2,
+            status: 'aberto',
+          ),
+          SolicitacaoItem(
+            numeroItem: 2,
+            produtoId: 2,
+            quantidade: 1,
+            status: 'cancelado',
+          ),
+        ],
+      );
+
+      Solicitacao? repetida;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    repetida = await Navigator.of(context).push<Solicitacao>(
+                      MaterialPageRoute<Solicitacao>(
+                        builder: (_) => TelaDetalheSolicitacao(
+                          sessao: sessao,
+                          solicitacao: solicitacao,
+                          proximoIdLocal: 99,
+                          proximoNumeroServidor: 999,
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Abrir Detalhe'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await _tocarEm(tester, find.text('Abrir Detalhe'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Cancelar este item'), findsNothing);
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_detalhe_repetir_solicitacao')),
+      );
+      await tester.pumpAndSettle();
+
+      await _tocarEm(tester, find.byKey(const Key('botao_salvar_solicitacao')));
+      await tester.pumpAndSettle();
+
+      expect(repetida, isNotNull);
+      expect(repetida!.idLocal, 99);
+      expect(repetida!.numero, 999);
+    },
+  );
+
+  testWidgets(
+    'fluxo de autorizacoes do gestor: autoriza, retira autorizacao e analisa ordem de compra',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const sessaoGestor = Sessao(
+        usuarioId: 2,
+        nome: 'Mariana Souza',
+        email: 'mariana.compras@aquisio.com',
+        perfil: 'gerente',
+        permissoes: [
+          'solicitacoes.view',
+          'solicitacoes.authorize',
+          'ordens.authorize',
+        ],
+        empresaId: 1,
+        departamentoId: 10,
+        departamentoNome: 'Compras & Suprimentos',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: const TelaInicio(sessao: sessaoGestor, semConexaoInicial: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _tocarEm(tester, find.text('Autorizações'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Central de Autorizações'), findsOneWidget);
+      expect(find.text('Solicitações Aguardando Autorização'), findsOneWidget);
+
+      // Valida modal de recusa com motivo obrigatório.
+      await _tocarEm(tester, find.byKey(const Key('botao_recusar_sol_135')));
+      await tester.pumpAndSettle();
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_confirmar_recusa_solicitacao')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Informe o motivo da recusa.'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('campo_motivo_recusa_solicitacao')),
+        'Item já disponível no almoxarifado',
+      );
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_confirmar_recusa_solicitacao')),
+      );
+      await tester.pumpAndSettle();
+
+      // Abre detalhe da solicitação #142, autoriza e retira autorização.
+      await _tocarEm(tester, find.text('Detalhes').first);
+      await tester.pumpAndSettle();
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_detalhe_autorizar_solicitacao')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('botao_detalhe_retirar_autorizacao')),
+        findsOneWidget,
+      );
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_detalhe_retirar_autorizacao')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('botao_detalhe_autorizar_solicitacao')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+
+      // Rola até a seção de Ordens de Compra, abre TelaDetalheOrdemCompra da OC #501 e autoriza.
+      await tester.scrollUntilVisible(
+        find.text('Ordens de Compra'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ordens de Compra'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('botao_detalhes_oc_501')),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await _tocarEm(tester, find.byKey(const Key('botao_detalhes_oc_501')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('OC #501'), findsOneWidget);
+      expect(find.text('Dados da Ordem de Compra'), findsOneWidget);
+      expect(find.text('Itens da Ordem de Compra'), findsOneWidget);
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_detalhe_autorizar_oc')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('botao_detalhe_retirar_autorizacao_oc')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('botao_retirar_autorizacao_oc_501')),
+        findsOneWidget,
+      );
     },
   );
 }
