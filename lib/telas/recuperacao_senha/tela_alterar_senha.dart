@@ -108,6 +108,16 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
           behavior: SnackBarBehavior.floating,
         ),
       );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _carregando = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível alterar a senha no momento.'),
+          backgroundColor: CoresAquisio.erro,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 

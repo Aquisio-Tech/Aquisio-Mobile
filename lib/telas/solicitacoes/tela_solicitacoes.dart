@@ -178,13 +178,21 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     });
   }
 
-  Future<void> _abrirNovaSolicitacao() async {
+  (int, int) _calcularProximosIds() {
     final proximoIdLocal = _lista.isEmpty
         ? 1
-        : (_lista.map((s) => s.idLocal ?? 0).fold<int>(0, (a, b) => a > b ? a : b) + 1);
+        : (_lista
+                  .map((s) => s.idLocal ?? 0)
+                  .fold<int>(0, (a, b) => a > b ? a : b) +
+              1);
     final maiorNumero = _lista
         .map((s) => s.numero ?? 100)
         .fold<int>(100, (a, b) => a > b ? a : b);
+    return (proximoIdLocal, maiorNumero + 1);
+  }
+
+  Future<void> _abrirNovaSolicitacao() async {
+    final (proximoIdLocal, proximoNumero) = _calcularProximosIds();
 
     final nova = await Navigator.of(context).push<Solicitacao>(
       MaterialPageRoute<Solicitacao>(
@@ -192,7 +200,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
           sessao: widget.sessao,
           semConexao: widget.semConexao,
           proximoIdLocal: proximoIdLocal,
-          proximoNumeroServidor: maiorNumero + 1,
+          proximoNumeroServidor: proximoNumero,
         ),
       ),
     );
@@ -221,12 +229,15 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
   }
 
   Future<void> _abrirDetalhes(Solicitacao sol) async {
+    final (proximoIdLocal, proximoNumero) = _calcularProximosIds();
     final resultado = await Navigator.of(context).push<Solicitacao>(
       MaterialPageRoute<Solicitacao>(
         builder: (_) => TelaDetalheSolicitacao(
           sessao: widget.sessao,
           solicitacao: sol,
           semConexao: widget.semConexao,
+          proximoIdLocal: proximoIdLocal,
+          proximoNumeroServidor: proximoNumero,
           aoAtualizarSolicitacao: (atualizada) {
             _atualizarItemNaLista(atualizada);
           },
@@ -245,7 +256,9 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
         if (atualizada.idLocal != null && item.idLocal == atualizada.idLocal) {
           return true;
         }
-        if (atualizada.numero != null && item.numero == atualizada.numero) {
+        final idAtu = atualizada.idServidor ?? atualizada.numero;
+        final idItem = item.idServidor ?? item.numero;
+        if (idAtu != null && idItem == idAtu) {
           return true;
         }
         return false;

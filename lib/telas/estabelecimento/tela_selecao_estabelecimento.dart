@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../model/sessao.dart';
 import '../../repository/aquisio_repository.dart';
@@ -358,7 +359,16 @@ class _TelaSelecaoEstabelecimentoState
             Center(
               child: TextButton.icon(
                 onPressed: _confirmando ? null : _sairParaLogin,
-                icon: const Icon(Icons.logout_rounded, size: 17),
+                icon: SvgPicture.asset(
+                  'assets/icones/iconeSair.svg',
+                  width: 16,
+                  height: 16,
+                  fit: BoxFit.contain,
+                  colorFilter: const ColorFilter.mode(
+                    CoresAquisio.textoSecundario,
+                    BlendMode.srcIn,
+                  ),
+                ),
                 label: const Text(
                   'Entrar com outra conta',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -409,12 +419,17 @@ class _TelaSelecaoEstabelecimentoState
                       : CoresAquisio.borda,
                 ),
               ),
-              child: Icon(
-                Icons.business_rounded,
-                size: 20,
-                color: selecionado
-                    ? CoresAquisio.primaria
-                    : CoresAquisio.textoSuave,
+              child: SvgPicture.asset(
+                'assets/icones/iconeEmpresa.svg',
+                width: 20,
+                height: 20,
+                fit: BoxFit.contain,
+                colorFilter: ColorFilter.mode(
+                  selecionado
+                      ? CoresAquisio.primaria
+                      : CoresAquisio.textoSuave,
+                  BlendMode.srcIn,
+                ),
               ),
             ),
             const SizedBox(width: 12),

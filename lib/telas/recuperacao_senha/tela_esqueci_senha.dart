@@ -121,6 +121,12 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
         _carregando = false;
         _erroGeral = e.message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _erroGeral = 'Não foi possível solicitar a recuperação de senha.';
+      });
     }
   }
 
@@ -151,6 +157,12 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
       setState(() {
         _carregando = false;
         _erroGeral = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _erroGeral = 'Não foi possível reenviar a solicitação no momento.';
       });
     }
   }
@@ -444,7 +456,16 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: _abrirRedefinicaoSenha,
-          icon: const Icon(Icons.key_rounded, size: 18),
+          icon: SvgPicture.asset(
+            'assets/icones/iconeSenha.svg',
+            width: 17,
+            height: 17,
+            fit: BoxFit.contain,
+            colorFilter: const ColorFilter.mode(
+              CoresAquisio.primaria,
+              BlendMode.srcIn,
+            ),
+          ),
           label: const Text(
             'Cadastrar nova senha',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -488,10 +509,15 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.warning_amber_rounded,
-            size: 20,
-            color: CoresAquisio.erro,
+          SvgPicture.asset(
+            'assets/icones/iconeAlerta.svg',
+            width: 18,
+            height: 18,
+            fit: BoxFit.contain,
+            colorFilter: const ColorFilter.mode(
+              CoresAquisio.erro,
+              BlendMode.srcIn,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -604,14 +630,19 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
       padding: const EdgeInsets.only(top: 16, bottom: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: const [
-          Icon(
-            Icons.lock_outline_rounded,
-            size: 14,
-            color: CoresAquisio.textoSuave,
+        children: [
+          SvgPicture.asset(
+            'assets/icones/iconeSenha.svg',
+            width: 14,
+            height: 14,
+            fit: BoxFit.contain,
+            colorFilter: const ColorFilter.mode(
+              CoresAquisio.textoSuave,
+              BlendMode.srcIn,
+            ),
           ),
-          SizedBox(width: 6),
-          Flexible(
+          const SizedBox(width: 6),
+          const Flexible(
             child: Text(
               'Ambiente Corporativo Seguro',
               style: TextStyle(

@@ -13,8 +13,6 @@ import '../widgets/fundo_quadriculado.dart';
 
 /// Tela de cadastro, edição e repetição de solicitação de compra.
 ///
-/// Segue a estrutura e as regras de negócio de `CadastroModal.tsx`,
-/// `EdicaoModal.tsx` e `SolicitacaoItemFormModal.tsx` do sistema web:
 /// - Preenche automaticamente o departamento e o solicitante a partir da sessão;
 /// - Exige justificativa preenchida, ao menos 1 item e quantidade maior que zero;
 /// - Permite adicionar, editar e excluir itens usando a busca de produtos;
@@ -65,11 +63,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   bool _salvando = false;
 
   static const _sombraPainel = [
-    BoxShadow(
-      color: Color(0x0D0F172A),
-      blurRadius: 3,
-      offset: Offset(0, 1),
-    ),
+    BoxShadow(color: Color(0x0D0F172A), blurRadius: 3, offset: Offset(0, 1)),
   ];
 
   bool get _modoEdicao => widget.solicitacaoExistente != null;
@@ -83,7 +77,9 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
 
     if (existente != null) {
       _justificativaCtrl = TextEditingController(text: existente.justificativa);
-      _itens = List<SolicitacaoItem>.from(existente.itens);
+      _itens = existente.itens
+          .where((item) => item.status != 'cancelado')
+          .toList();
     } else if (baseRepeticao != null) {
       _justificativaCtrl = TextEditingController(
         text: baseRepeticao.justificativa,
@@ -157,10 +153,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
-  InputDecoration _decoracaoCampo({
-    required String dica,
-    String? erro,
-  }) {
+  InputDecoration _decoracaoCampo({required String dica, String? erro}) {
     OutlineInputBorder borda(Color cor, [double largura = 1.0]) {
       return OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -187,7 +180,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     SolicitacaoItem? itemAtual,
     int? indiceEdicao,
   }) async {
-    Produto? produtoSelecionado = itemAtual?.produto ??
+    Produto? produtoSelecionado =
+        itemAtual?.produto ??
         (itemAtual != null
             ? CatalogoProdutosPadrao.buscarPorId(itemAtual.produtoId)
             : null);
@@ -263,12 +257,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
 
             return SafeArea(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  16,
-                  20,
-                  20 + paddingInferior,
-                ),
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + paddingInferior),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -460,8 +449,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                         key: const Key('campo_observacao_item'),
                         controller: obsCtrl,
                         decoration: _decoracaoCampo(
-                          dica:
-                              'Ex: Urgência, marca de preferência ou detalhes técnicos...',
+                          dica: 'Ex: Urgência, marca de preferência ou detalhes técnicos...',
                         ),
                       ),
                       const SizedBox(height: 18),
@@ -682,9 +670,11 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
 
     if (widget.semConexao || AquisioRepository.instance.modoTesteOffline) {
-      final situacaoEnvio =
-          widget.semConexao ? 'aguardando_envio' : 'sincronizado';
-      final numeroOficial = existente?.numero ??
+      final situacaoEnvio = widget.semConexao
+          ? 'aguardando_envio'
+          : 'sincronizado';
+      final numeroOficial =
+          existente?.numero ??
           (widget.semConexao ? null : widget.proximoNumeroServidor);
 
       final solicitacaoSalva = Solicitacao(
@@ -692,7 +682,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
         idServidor: existente?.idServidor ?? numeroOficial,
         numero: numeroOficial,
         departamentoId:
-            existente?.departamentoId ?? (widget.sessao.departamentoId ?? 10),
+            existente?.departamentoId ?? (widget.sessao.departamentoId ?? 1),
         solicitanteNome: existente?.solicitanteNome ?? widget.sessao.nome,
         justificativa: justificativa,
         status: existente?.status ?? 'aberto',
@@ -713,9 +703,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
         final idServidor = (existente!.idServidor ?? existente.numero)!;
         confirmada = await AquisioRepository.instance.atualizarSolicitacao(
           idServidor,
-          rascunhoLocal.toApiMap(
-            usuarioSolicitanteId: widget.sessao.usuarioId,
-          ),
+          rascunhoLocal.toApiMap(usuarioSolicitanteId: widget.sessao.usuarioId),
           rascunho: rascunhoLocal,
         );
       } else {
@@ -750,8 +738,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     final existente = widget.solicitacaoExistente;
     final codigoExibicao = existente != null
         ? (existente.numero != null
-            ? 'SOL #${existente.numero}'
-            : 'Rascunho local')
+              ? 'SOL #${existente.numero}'
+              : 'Rascunho local')
         : 'SOL-GERADO';
     final dataExibicao = _formatarData(
       existente?.dataAbertura ?? DateTime.now(),
@@ -788,8 +776,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                 _modoEdicao
                     ? 'Edição de Solicitação - $codigoExibicao'
                     : _modoRepeticao
-                        ? 'Repetir Solicitação de Compra'
-                        : 'Cadastro de Solicitação de Compra',
+                    ? 'Repetir Solicitação de Compra'
+                    : 'Cadastro de Solicitação de Compra',
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'Montserrat',
@@ -852,7 +840,9 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: _salvando
+                        ? null
+                        : () => Navigator.of(context).pop(),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: CoresAquisio.textoSecundario,
                       backgroundColor: CoresAquisio.superficie,
@@ -870,7 +860,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                   flex: 2,
                   child: FilledButton(
                     key: const Key('botao_salvar_solicitacao'),
-                    onPressed: _salvarSolicitacao,
+                    onPressed: _salvando ? null : _salvarSolicitacao,
                     style: FilledButton.styleFrom(
                       elevation: 0,
                       backgroundColor: CoresAquisio.primaria,
@@ -879,9 +869,20 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
-                    child: Text(
-                      _modoEdicao ? 'Salvar Alterações' : 'Salvar Solicitação',
-                    ),
+                    child: _salvando
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            _modoEdicao
+                                ? 'Salvar Alterações'
+                                : 'Salvar Solicitação',
+                          ),
                   ),
                 ),
               ],
@@ -1010,9 +1011,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                       child: _campoSomenteLeitura('Código', codigoExibicao),
                     ),
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: _campoSomenteLeitura('Data', dataExibicao),
-                    ),
+                    Expanded(child: _campoSomenteLeitura('Data', dataExibicao)),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -1213,7 +1212,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                       tamanho: 14,
                       cor: Colors.white,
                     ),
-                    label: const Text('+ Adicionar Item'),
+                    label: const Text('Adicionar Item'),
                     style: FilledButton.styleFrom(
                       elevation: 0,
                       backgroundColor: CoresAquisio.primaria,
@@ -1271,8 +1270,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   }
 
   Widget _linhaItemSolicitado(int indice, SolicitacaoItem item) {
-    final produto = item.produto ??
-        CatalogoProdutosPadrao.buscarPorId(item.produtoId);
+    final produto =
+        item.produto ?? CatalogoProdutosPadrao.buscarPorId(item.produtoId);
     final codigo = produto?.codigo ?? 'ITEM-${item.numeroItem}';
     final nome = produto?.nome ?? 'Produto #${item.produtoId}';
     final sigla = produto?.unidadeSigla ?? 'UN';
@@ -1349,10 +1348,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
               IconButton(
                 key: Key('botao_editar_item_$indice'),
                 tooltip: 'Editar este item',
-                onPressed: () => _abrirFormularioItem(
-                  itemAtual: item,
-                  indiceEdicao: indice,
-                ),
+                onPressed: () =>
+                    _abrirFormularioItem(itemAtual: item, indiceEdicao: indice),
                 icon: _iconeSvg(
                   'iconeEditar.svg',
                   tamanho: 16,
@@ -1376,4 +1373,3 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 }
-

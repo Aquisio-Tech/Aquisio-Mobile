@@ -122,6 +122,12 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
           _erroGeral = e.message;
         }
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _erroGeral = 'Não foi possível redefinir a senha no momento.';
+      });
     }
   }
 
@@ -443,10 +449,15 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.warning_amber_rounded,
-            size: 20,
-            color: CoresAquisio.erro,
+          SvgPicture.asset(
+            'assets/icones/iconeAlerta.svg',
+            width: 18,
+            height: 18,
+            fit: BoxFit.contain,
+            colorFilter: const ColorFilter.mode(
+              CoresAquisio.erro,
+              BlendMode.srcIn,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -590,14 +601,19 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
       padding: const EdgeInsets.only(top: 16, bottom: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: const [
-          Icon(
-            Icons.lock_outline_rounded,
-            size: 14,
-            color: CoresAquisio.textoSuave,
+        children: [
+          SvgPicture.asset(
+            'assets/icones/iconeSenha.svg',
+            width: 14,
+            height: 14,
+            fit: BoxFit.contain,
+            colorFilter: const ColorFilter.mode(
+              CoresAquisio.textoSuave,
+              BlendMode.srcIn,
+            ),
           ),
-          SizedBox(width: 6),
-          Flexible(
+          const SizedBox(width: 6),
+          const Flexible(
             child: Text(
               'Ambiente Corporativo Seguro',
               style: TextStyle(
