@@ -1,6 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../../model/sessao.dart';
+import '../../model/solicitacao.dart';
+import '../../model/solicitacao_item.dart';
 import '../tema/cores.dart';
+
+/// Verifica se um item da solicitação já avançou para cotação ou ordem de compra.
+bool itemSolicitacaoEmAndamentoCompras(SolicitacaoItem item) {
+  return item.status == 'em_cotacao' ||
+      item.status == 'em_ordem' ||
+      item.status == 'atendido' ||
+      item.status == 'concluido';
+}
+
+/// Verifica se a solicitação autorizada ainda pode ter sua autorização retirada.
+bool solicitacaoPodeRetirarAutorizacao(Solicitacao sol, Sessao sessao) {
+  if (!sessao.podeAutorizarSolicitacoes) return false;
+  if (sol.status != 'autorizado') return false;
+  return !sol.itens.any(itemSolicitacaoEmAndamentoCompras);
+}
 
 /// Formata valores monetários em Real brasileiro (`R$ 1.234,56`).
 String formatarMoedaPtBr(double valor) {

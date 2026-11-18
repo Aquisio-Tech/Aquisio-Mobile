@@ -59,6 +59,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
 
   int _indiceAba = 0;
   String? _filtroStatusSolicitacao;
+  AbaModuloAutorizacao? _abaAutorizacoesSelecionada;
   bool _sincronizando = false;
   Timer? _monitorConexao;
 
@@ -705,12 +706,17 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     return (proximoIdLocal, maiorNumero + 1);
   }
 
-  void _irParaAutorizacoes() {
+  void _irParaAutorizacoes({AbaModuloAutorizacao? aba}) {
     final idx = MenuNavegacao.abasVisiveis(
       exibirAutorizacoes: _exibeAbaAutorizacoes,
     ).indexOf(AbaMenuAquisio.autorizacoes);
     if (idx >= 0) {
-      setState(() => _indiceAba = idx);
+      setState(() {
+        if (aba != null) {
+          _abaAutorizacoesSelecionada = aba;
+        }
+        _indiceAba = idx;
+      });
     }
   }
 
@@ -1601,7 +1607,9 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                 '$_solicitacoesPendentesAutorizacaoCount solicitações abertas do departamento aguardam avaliação.',
             quantidade: _solicitacoesPendentesAutorizacaoCount,
             iconeSvg: 'iconeAutorizarSol.svg',
-            aoTocar: _irParaAutorizacoes,
+            aoTocar: () => _irParaAutorizacoes(
+              aba: AbaModuloAutorizacao.solicitacoes,
+            ),
           ),
         if (_sessao.podeAutorizarSolicitacoes &&
             _sessao.podeAutorizarOrdensCompra)
@@ -1613,7 +1621,9 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                 '$_ordensCompraPendentes ordens montadas pelos compradores aguardam liberação para envio ao fornecedor.',
             quantidade: _ordensCompraPendentes,
             iconeSvg: 'iconeAutorizarOC.svg',
-            aoTocar: _irParaAutorizacoes,
+            aoTocar: () => _irParaAutorizacoes(
+              aba: AbaModuloAutorizacao.ordensCompra,
+            ),
           ),
       ],
     );
@@ -1990,6 +2000,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       sessao: _sessao,
       solicitacoes: _solicitacoesDepartamento,
       ordensCompra: _ordensCompra,
+      abaInicial: _abaAutorizacoesSelecionada,
       incorporada: true,
       semConexao: _semConexao,
       aoAtualizarSolicitacao: _atualizarSolicitacaoNaLista,

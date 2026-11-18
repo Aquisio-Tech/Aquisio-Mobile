@@ -33,8 +33,11 @@ class OrdemCompra {
   /// Indica se a ordem está aberta para autorização do gerente de compras.
   bool get podeAutorizar => status == 'aberto';
 
-  /// Permite retirar a autorização enquanto a ordem ainda não foi enviada ao fornecedor.
-  bool get podeRetirarAutorizacao => status == 'autorizado';
+  /// Permite retirar a autorização somente enquanto a ordem está `autorizado`
+  /// (não enviada/concluída) e nenhum item foi lançado em nota fiscal (`parcial` ou `atendido`).
+  bool get podeRetirarAutorizacao =>
+      status == 'autorizado' &&
+      !itens.any((i) => i.status == 'parcial' || i.status == 'atendido');
 
   /// Converte para o formato da tabela `ordem_compra` no SQLite.
   Map<String, dynamic> toMap() {

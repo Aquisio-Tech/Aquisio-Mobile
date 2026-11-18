@@ -17,7 +17,12 @@ import 'package:aquisio_mobile/telas/solicitacoes/tela_solicitacoes.dart';
 import 'package:aquisio_mobile/telas/tema/tema.dart';
 
 Future<void> _tocarEm(WidgetTester tester, Finder alvo) async {
+  final scaffolds = find.byType(Scaffold);
+  if (scaffolds.evaluate().isNotEmpty) {
+    ScaffoldMessenger.maybeOf(tester.element(scaffolds.first))?.clearSnackBars();
+  }
   await tester.ensureVisible(alvo);
+  await tester.pumpAndSettle();
   await tester.tap(alvo);
   await tester.pump();
 }
@@ -946,70 +951,83 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Central de Autorizações'), findsOneWidget);
-      expect(find.text('Solicitações Aguardando Autorização'), findsOneWidget);
-
-      // Valida modal de recusa com motivo obrigatório.
-      await _tocarEm(tester, find.byKey(const Key('botao_recusar_sol_135')));
-      await tester.pumpAndSettle();
-      await _tocarEm(
-        tester,
-        find.byKey(const Key('botao_confirmar_recusa_solicitacao')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Informe o motivo da recusa.'), findsOneWidget);
-
-      await tester.enterText(
-        find.byKey(const Key('campo_motivo_recusa_solicitacao')),
-        'Item já disponível no almoxarifado',
-      );
-      await _tocarEm(
-        tester,
-        find.byKey(const Key('botao_confirmar_recusa_solicitacao')),
-      );
-      await tester.pumpAndSettle();
-
-      // Abre detalhe da solicitação #142, autoriza e retira autorização.
-      await _tocarEm(tester, find.text('Detalhes').first);
-      await tester.pumpAndSettle();
-
-      await _tocarEm(
-        tester,
-        find.byKey(const Key('botao_detalhe_autorizar_solicitacao')),
-      );
-      await tester.pumpAndSettle();
-
       expect(
-        find.byKey(const Key('botao_detalhe_retirar_autorizacao')),
+        find.byKey(const Key('aba_autorizacao_solicitacoes')),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const Key('aba_autorizacao_ordens_compra')),
+        findsOneWidget,
+      );
+      expect(find.text('Solicitações para Autorizar'), findsOneWidget);
+      // Ordens de compra não aparecem misturadas na aba de Solicitações.
+      expect(find.text('OC #502'), findsNothing);
+
+      // Na Central de Autorizações não existe botão de recusar/cancelar:
+      // apenas Detalhes + Autorizar (em "Para autorizar") ou Detalhes + Retirar autorização (em "Para desautorizar").
+      expect(find.byKey(const Key('botao_recusar_sol_135')), findsNothing);
+      await _tocarEm(tester, find.byKey(const Key('botao_autorizar_sol_135')));
+      await tester.pumpAndSettle();
+
+      // Abre detalhe da solicitação #142 pela Central de Autorizações:
+      // NÃO deve exibir Editar, Repetir, Cancelar ou Recusar Solicitação.
+      await _tocarEm(tester, find.byKey(const Key('botao_detalhes_sol_142')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('botao_detalhe_editar_solicitacao')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('botao_detalhe_repetir_solicitacao')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('botao_detalhe_cancelar_solicitacao')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('botao_detalhe_recusar_solicitacao')),
+        findsNothing,
+      );
 
       await _tocarEm(
         tester,
-        find.byKey(const Key('botao_detalhe_retirar_autorizacao')),
+        find.byKey(const Key('botao_detalhe_autorizar_solicitacao')),
       );
       await tester.pumpAndSettle();
 
       expect(
-        find.byKey(const Key('botao_detalhe_autorizar_solicitacao')),
+        find.byKey(const Key('botao_detalhe_retirar_autorizacao')),
         findsOneWidget,
       );
 
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
 
-      // Rola até a seção de Ordens de Compra, abre TelaDetalheOrdemCompra da OC #501 e autoriza.
-      await tester.scrollUntilVisible(
-        find.text('Ordens de Compra'),
-        120,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Ordens de Compra'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('botao_detalhes_oc_501')),
-        120,
-        scrollable: find.byType(Scrollable).first,
+      // Alterna para o filtro "Para desautorizar" na aba Solicitações e retira autorização.
+      await _tocarEm(tester, find.byKey(const Key('filtro_acao_desautorizar')));
+      await tester.pumpAndSettle();
+      expect(find.text('Solicitações para Desautorizar'), findsOneWidget);
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_retirar_autorizacao_sol_142')),
       );
       await tester.pumpAndSettle();
+
+      // Troca para a aba superior de Ordens de Compra e filtra "Para autorizar".
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('aba_autorizacao_ordens_compra')),
+      );
+      await tester.pumpAndSettle();
+      await _tocarEm(tester, find.byKey(const Key('filtro_acao_autorizar')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ordens de Compra para Autorizar'), findsOneWidget);
+      expect(find.text('OC #501'), findsOneWidget);
+      expect(find.text('SOL #142'), findsNothing);
+
       await _tocarEm(tester, find.byKey(const Key('botao_detalhes_oc_501')));
       await tester.pumpAndSettle();
 
@@ -1031,6 +1049,10 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
 
+      // Filtra "Para desautorizar" em Ordens de Compra e valida que OC #501 está lá.
+      await _tocarEm(tester, find.byKey(const Key('filtro_acao_desautorizar')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ordens de Compra para Desautorizar'), findsOneWidget);
       expect(
         find.byKey(const Key('botao_retirar_autorizacao_oc_501')),
         findsOneWidget,

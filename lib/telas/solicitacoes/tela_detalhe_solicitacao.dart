@@ -24,6 +24,7 @@ class TelaDetalheSolicitacao extends StatefulWidget {
     required this.sessao,
     required this.solicitacao,
     this.semConexao = false,
+    this.modoAutorizacao = false,
     this.proximoIdLocal,
     this.proximoNumeroServidor,
     this.aoAtualizarSolicitacao,
@@ -37,6 +38,10 @@ class TelaDetalheSolicitacao extends StatefulWidget {
 
   /// Indica se o aparelho opera sem internet no momento.
   final bool semConexao;
+
+  /// Quando verdadeiro, exibe apenas consulta e decisões de autorização
+  /// (sem permitir editar, repetir ou cancelar itens/solicitação como solicitante).
+  final bool modoAutorizacao;
 
   /// Próximo identificador local livre ao repetir uma solicitação.
   final int? proximoIdLocal;
@@ -1006,7 +1011,8 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
               ],
             ),
           ),
-          if ((podeEditar ||
+          if (!widget.modoAutorizacao &&
+              (podeEditar ||
                   (widget.sessao.podeAutorizarSolicitacoes &&
                       _solicitacao.status == 'autorizado' &&
                       !_itemEmAndamentoCompras(item))) &&
@@ -1028,58 +1034,62 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
   }
 
   Widget _barraAcoesInferior(Solicitacao sol) {
+    if (widget.modoAutorizacao) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (sol.podeEditar && widget.sessao.podeAutorizarSolicitacoes)
+            FilledButton.icon(
+              key: const Key('botao_detalhe_autorizar_solicitacao'),
+              onPressed: _autorizarSolicitacao,
+              icon: _iconeSvg(
+                'iconeAutorizarSol.svg',
+                tamanho: 16,
+                cor: Colors.white,
+              ),
+              label: const Text(
+                'Autorizar Solicitação',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: CoresAquisio.sucesso,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          if (_podeRetirarAutorizacao(sol))
+            OutlinedButton.icon(
+              key: const Key('botao_detalhe_retirar_autorizacao'),
+              onPressed: _retirarAutorizacaoSolicitacao,
+              icon: _iconeSvg(
+                'iconeAtualizar.svg',
+                tamanho: 16,
+                cor: CoresAquisio.aviso,
+              ),
+              label: const Text(
+                'Retirar Autorização',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: CoresAquisio.aviso,
+                side: const BorderSide(color: CoresAquisio.avisoBorda),
+                backgroundColor: CoresAquisio.avisoFundo,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (sol.podeEditar && widget.sessao.podeAutorizarSolicitacoes) ...[
-          FilledButton.icon(
-            key: const Key('botao_detalhe_autorizar_solicitacao'),
-            onPressed: _autorizarSolicitacao,
-            icon: _iconeSvg(
-              'iconeAutorizarSol.svg',
-              tamanho: 16,
-              cor: Colors.white,
-            ),
-            label: const Text(
-              'Autorizar Solicitação',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: CoresAquisio.sucesso,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-        if (_podeRetirarAutorizacao(sol)) ...[
-          OutlinedButton.icon(
-            key: const Key('botao_detalhe_retirar_autorizacao'),
-            onPressed: _retirarAutorizacaoSolicitacao,
-            icon: _iconeSvg(
-              'iconeAtualizar.svg',
-              tamanho: 16,
-              cor: CoresAquisio.aviso,
-            ),
-            label: const Text(
-              'Retirar Autorização',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: CoresAquisio.aviso,
-              side: const BorderSide(color: CoresAquisio.avisoBorda),
-              backgroundColor: CoresAquisio.avisoFundo,
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
         if (sol.podeEditar) ...[
           FilledButton.icon(
             key: const Key('botao_detalhe_editar_solicitacao'),

@@ -171,6 +171,43 @@ void main() {
     expect(ordem.fornecedorNome, 'Papelaria Central');
     expect(ordem.itens.single.subtotal, 1500.0);
     expect(ordem.itens.single.condicaoPagamento, '28 dias boleto');
+    expect(ordem.podeAutorizar, isTrue);
+
+    final ordemAutorizadaSemLancamento = OrdemCompra.fromMap({
+      'id': 89,
+      'numero': 13,
+      'valor_total': '500.00',
+      'status': 'autorizado',
+      'data_emissao': '2026-11-02T09:00:00Z',
+      'itens': [
+        {
+          'id': 301,
+          'produto_id': 15,
+          'quantidade': '5',
+          'preco_unitario': '100.00',
+          'status': 'pendente',
+        },
+      ],
+    });
+    expect(ordemAutorizadaSemLancamento.podeRetirarAutorizacao, isTrue);
+
+    final ordemJaLancadaEmNota = OrdemCompra.fromMap({
+      'id': 90,
+      'numero': 14,
+      'valor_total': '500.00',
+      'status': 'autorizado',
+      'data_emissao': '2026-11-02T09:00:00Z',
+      'itens': [
+        {
+          'id': 302,
+          'produto_id': 15,
+          'quantidade': '5',
+          'preco_unitario': '100.00',
+          'status': 'atendido',
+        },
+      ],
+    });
+    expect(ordemJaLancadaEmNota.podeRetirarAutorizacao, isFalse);
 
     final notif = Notificacao.fromMap({
       'id': '77',

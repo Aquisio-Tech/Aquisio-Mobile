@@ -13,21 +13,26 @@ import '../widgets/fundo_quadriculado.dart';
 import 'componentes_autorizacao.dart';
 import 'tela_detalhe_ordem_compra.dart';
 
-/// Filtro de seção na Central de Autorizações quando o gestor possui ambas as alçadas.
-enum FiltroModuloAutorizacao { tudo, solicitacoes, ordensCompra }
+/// Abas superiores da Central de Autorizações.
+enum AbaModuloAutorizacao { solicitacoes, ordensCompra }
+
+/// Filtro de ação dentro da aba selecionada (autorizar vs retirar autorização).
+enum FiltroAcaoAutorizacao { paraAutorizar, paraDesautorizar }
 
 /// Tela da Central de Autorizações para Gerentes de Departamento e Gerentes de Compras.
 ///
-/// Reúne os fluxos de `Solicitacoes/Autorizacoes` e `Compras/OrdensCompra/Autorizacoes`:
-/// - Gerente de departamento visualiza e autoriza/recusa solicitações abertas da equipe;
-/// - Gerente de compras visualiza, analisa e autoriza/retira autorização de ordens de compra;
-/// - Suporta abertura independente ou incorporada na aba do menu inferior (`incorporada: true`).
+/// Reúne de forma separada os fluxos de `Solicitacoes/Autorizacoes` e
+/// `Compras/OrdensCompra/Autorizacoes`:
+/// - Divide Solicitações e Ordens de Compra em duas abas superiores independentes;
+/// - Em cada aba, permite alternar entre os filtros `Para autorizar` e `Para desautorizar`;
+/// - Impede criar, editar ou repetir pedidos por meio da Central de Autorizações (`modoAutorizacao: true`).
 class TelaAutorizacoes extends StatefulWidget {
   const TelaAutorizacoes({
     super.key,
     required this.sessao,
     required this.solicitacoes,
     required this.ordensCompra,
+    this.abaInicial,
     this.incorporada = false,
     this.semConexao = false,
     this.aoAtualizarSolicitacao,
@@ -38,6 +43,7 @@ class TelaAutorizacoes extends StatefulWidget {
   final Sessao sessao;
   final List<Solicitacao> solicitacoes;
   final List<OrdemCompra> ordensCompra;
+  final AbaModuloAutorizacao? abaInicial;
   final bool incorporada;
   final bool semConexao;
   final ValueChanged<Solicitacao>? aoAtualizarSolicitacao;
@@ -50,7 +56,38 @@ class TelaAutorizacoes extends StatefulWidget {
 
 class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
   final _buscaCtrl = TextEditingController();
-  FiltroModuloAutorizacao _filtroModulo = FiltroModuloAutorizacao.tudo;
+  late AbaModuloAutorizacao _abaAtiva;
+  FiltroAcaoAutorizacao _filtroAcao = FiltroAcaoAutorizacao.paraAutorizar;
+
+  @override
+  void initState() {
+    super.initState();
+    _abaAtiva = _resolverAbaPermitida(widget.abaInicial);
+  }
+
+  @override
+  void didUpdateWidget(covariant TelaAutorizacoes oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.abaInicial != null &&
+        widget.abaInicial != oldWidget.abaInicial) {
+      _abaAtiva = _resolverAbaPermitida(widget.abaInicial);
+    } else {
+      _abaAtiva = _resolverAbaPermitida(_abaAtiva);
+    }
+  }
+
+  AbaModuloAutorizacao _resolverAbaPermitida(AbaModuloAutorizacao? preferida) {
+    final podeSol = widget.sessao.podeAutorizarSolicitacoes;
+    final podeOc = widget.sessao.podeAutorizarOrdensCompra;
+    if (preferida == AbaModuloAutorizacao.ordensCompra && podeOc) {
+      return AbaModuloAutorizacao.ordensCompra;
+    }
+    if (preferida == AbaModuloAutorizacao.solicitacoes && podeSol) {
+      return AbaModuloAutorizacao.solicitacoes;
+    }
+    if (podeSol) return AbaModuloAutorizacao.solicitacoes;
+    return AbaModuloAutorizacao.ordensCompra;
+  }
 
   @override
   void dispose() {
@@ -75,32 +112,54 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     return '$d/$m/$a';
   }
 
-  List<Solicitacao> get _solicitacoesFiltradas {
+  bool _correspondeBuscaSolicitacao(Solicitacao s) {
     final termo = _buscaCtrl.text.trim().toLowerCase();
-    final lista =
-        widget.solicitacoes
-            .where((s) => s.status == 'aberto' && !s.pendenteSincronizacao)
-            .where((s) {
-              if (termo.isEmpty) return true;
-              final cod = 'sol #${s.numero ?? s.idServidor ?? ''}'.toLowerCase();
-              return cod.contains(termo) ||
-                  s.justificativa.toLowerCase().contains(termo) ||
-                  s.solicitanteNome.toLowerCase().contains(termo);
-            })
-            .toList()
-          ..sort((a, b) => a.dataAbertura.compareTo(b.dataAbertura));
+    if (termo.isEmpty) return true;
+    final cod = 'sol #${s.numero ?? s.idServidor ?? ''}'.toLowerCase();
+    return cod.contains(termo) ||
+        s.justificativa.toLowerCase().contains(termo) ||
+        s.solicitanteNome.toLowerCase().contains(termo);
+  }
+
+  bool _correspondeBuscaOrdem(OrdemCompra oc) {
+    final termo = _buscaCtrl.text.trim().toLowerCase();
+    if (termo.isEmpty) return true;
+    final cod = 'oc #${oc.numero}'.toLowerCase();
+    return cod.contains(termo) ||
+        oc.fornecedorNome.toLowerCase().contains(termo) ||
+        oc.compradorNome.toLowerCase().contains(termo);
+  }
+
+  List<Solicitacao> get _solicitacoesParaAutorizar {
+    final lista = widget.solicitacoes
+        .where((s) => s.status == 'aberto' && !s.pendenteSincronizacao)
+        .where(_correspondeBuscaSolicitacao)
+        .toList()
+      ..sort((a, b) => a.dataAbertura.compareTo(b.dataAbertura));
     return lista;
   }
 
-  List<OrdemCompra> get _ordensFiltradas {
-    final termo = _buscaCtrl.text.trim().toLowerCase();
-    return widget.ordensCompra.where((oc) {
-      if (termo.isEmpty) return true;
-      final cod = 'oc #${oc.numero}'.toLowerCase();
-      return cod.contains(termo) ||
-          oc.fornecedorNome.toLowerCase().contains(termo) ||
-          oc.compradorNome.toLowerCase().contains(termo);
-    }).toList();
+  List<Solicitacao> get _solicitacoesParaDesautorizar {
+    final lista = widget.solicitacoes
+        .where((s) => solicitacaoPodeRetirarAutorizacao(s, widget.sessao))
+        .where(_correspondeBuscaSolicitacao)
+        .toList()
+      ..sort((a, b) => b.dataAbertura.compareTo(a.dataAbertura));
+    return lista;
+  }
+
+  List<OrdemCompra> get _ordensParaAutorizar {
+    return widget.ordensCompra
+        .where((oc) => oc.podeAutorizar)
+        .where(_correspondeBuscaOrdem)
+        .toList();
+  }
+
+  List<OrdemCompra> get _ordensParaDesautorizar {
+    return widget.ordensCompra
+        .where((oc) => oc.podeRetirarAutorizacao)
+        .where(_correspondeBuscaOrdem)
+        .toList();
   }
 
   Future<void> _abrirDetalhesSolicitacao(Solicitacao sol) async {
@@ -110,6 +169,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
           sessao: widget.sessao,
           solicitacao: sol,
           semConexao: widget.semConexao,
+          modoAutorizacao: true,
           aoAtualizarSolicitacao: widget.aoAtualizarSolicitacao,
         ),
       ),
@@ -153,7 +213,22 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       dataAutorizacao: DateTime.now(),
       autorizadoPor: widget.sessao.nome,
       situacaoEnvio: 'sincronizado',
-      itens: sol.itens,
+      itens: [
+        for (final item in sol.itens)
+          item.status == 'aberto'
+              ? SolicitacaoItem(
+                  idLocal: item.idLocal,
+                  solicitacaoId: item.solicitacaoId,
+                  idServidor: item.idServidor,
+                  numeroItem: item.numeroItem,
+                  produtoId: item.produtoId,
+                  quantidade: item.quantidade,
+                  observacao: item.observacao,
+                  status: 'autorizado',
+                  produto: item.produto,
+                )
+              : item,
+      ],
     );
 
     if (!AquisioRepository.instance.modoTesteOffline &&
@@ -189,94 +264,19 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
   }
 
-  Future<void> _recusarSolicitacao(Solicitacao sol) async {
+  Future<void> _retirarAutorizacaoSolicitacao(Solicitacao sol) async {
     if (widget.semConexao) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('A recusa de solicitações requer conexão com a API.'),
+          content: Text(
+            'A retirada de autorização requer conexão ativa com a API.',
+          ),
           backgroundColor: CoresAquisio.aviso,
           behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
-
-    final motivoCtrl = TextEditingController();
-    String? erroMotivo;
-
-    final confirmou = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, atualizar) => AlertDialog(
-          backgroundColor: CoresAquisio.superficie,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          title: Text(
-            'Recusar SOL #${sol.numero ?? sol.idServidor}',
-            style: const TextStyle(
-              fontFamily: 'Montserrat',
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: CoresAquisio.texto,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Informe o parecer/motivo da recusa (obrigatório):',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: CoresAquisio.textoSecundario,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const Key('campo_motivo_recusa_solicitacao'),
-                controller: motivoCtrl,
-                maxLines: 2,
-                decoration: InputDecoration(
-                  hintText: 'Motivo da recusa...',
-                  errorText: erroMotivo,
-                  filled: true,
-                  fillColor: CoresAquisio.superficieCampo,
-                  contentPadding: const EdgeInsets.all(12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(
-                      color: CoresAquisio.bordaCampo,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Voltar'),
-            ),
-            FilledButton(
-              key: const Key('botao_confirmar_recusa_solicitacao'),
-              onPressed: () {
-                if (motivoCtrl.text.trim().isEmpty) {
-                  atualizar(() => erroMotivo = 'Informe o motivo da recusa.');
-                  return;
-                }
-                Navigator.of(ctx).pop(true);
-              },
-              style: FilledButton.styleFrom(backgroundColor: CoresAquisio.erro),
-              child: const Text('Recusar'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmou != true || !mounted) return;
-    final motivo = motivoCtrl.text.trim();
 
     Solicitacao atualizada = Solicitacao(
       idLocal: sol.idLocal,
@@ -285,32 +285,39 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       departamentoId: sol.departamentoId,
       solicitanteNome: sol.solicitanteNome,
       justificativa: sol.justificativa,
-      status: 'cancelado',
+      status: 'aberto',
       dataAbertura: sol.dataAbertura,
-      motivoCancelamento: motivo,
       situacaoEnvio: 'sincronizado',
       itens: [
         for (final item in sol.itens)
-          SolicitacaoItem(
-            idLocal: item.idLocal,
-            solicitacaoId: item.solicitacaoId,
-            idServidor: item.idServidor,
-            numeroItem: item.numeroItem,
-            produtoId: item.produtoId,
-            quantidade: item.quantidade,
-            observacao: item.observacao,
-            status: 'cancelado',
-            produto: item.produto,
-          ),
+          item.status == 'autorizado'
+              ? SolicitacaoItem(
+                  idLocal: item.idLocal,
+                  solicitacaoId: item.solicitacaoId,
+                  idServidor: item.idServidor,
+                  numeroItem: item.numeroItem,
+                  produtoId: item.produtoId,
+                  quantidade: item.quantidade,
+                  observacao: item.observacao,
+                  status: 'aberto',
+                  produto: item.produto,
+                )
+              : item,
       ],
     );
 
     if (!AquisioRepository.instance.modoTesteOffline &&
         (sol.idServidor ?? sol.numero) != null) {
+      final idServidor = (sol.idServidor ?? sol.numero)!;
       try {
-        atualizada = await AquisioRepository.instance.cancelarSolicitacao(
-          sol,
-          motivo: motivo,
+        atualizada = await AquisioRepository.instance.atualizarSolicitacao(
+          idServidor,
+          {
+            'status': 'aberto',
+            'gerente_responsavel_id': null,
+            'data_autorizacao': null,
+          },
+          rascunho: atualizada,
         );
       } on AuthApiException catch (e) {
         if (!mounted) return;
@@ -330,9 +337,9 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Solicitação SOL #${atualizada.numero ?? atualizada.idServidor} recusada.',
+          'Autorização da SOL #${atualizada.numero ?? atualizada.idServidor} retirada.',
         ),
-        backgroundColor: CoresAquisio.erro,
+        backgroundColor: CoresAquisio.aviso,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -407,62 +414,90 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
 
   @override
   Widget build(BuildContext context) {
-    final ambasAlcadas =
-        widget.sessao.podeAutorizarSolicitacoes &&
-        widget.sessao.podeAutorizarOrdensCompra;
-    final exibirSolicitacoes =
-        widget.sessao.podeAutorizarSolicitacoes &&
-        (_filtroModulo != FiltroModuloAutorizacao.ordensCompra);
-    final exibirOrdens =
-        widget.sessao.podeAutorizarOrdensCompra &&
-        (_filtroModulo != FiltroModuloAutorizacao.solicitacoes);
+    final podeSol = widget.sessao.podeAutorizarSolicitacoes;
+    final podeOc = widget.sessao.podeAutorizarOrdensCompra;
+    final ambasAlcadas = podeSol && podeOc;
 
-    final solicitacoes = _solicitacoesFiltradas;
-    final ordens = _ordensFiltradas;
+    final solAutorizar = _solicitacoesParaAutorizar;
+    final solDesautorizar = _solicitacoesParaDesautorizar;
+    final ocAutorizar = _ordensParaAutorizar;
+    final ocDesautorizar = _ordensParaDesautorizar;
+
+    final naAbaSolicitacoes = _abaAtiva == AbaModuloAutorizacao.solicitacoes;
+    final modoParaAutorizar =
+        _filtroAcao == FiltroAcaoAutorizacao.paraAutorizar;
+
+    final qtdAutorizarAtiva =
+        naAbaSolicitacoes ? solAutorizar.length : ocAutorizar.length;
+    final qtdDesautorizarAtiva =
+        naAbaSolicitacoes ? solDesautorizar.length : ocDesautorizar.length;
+
+    final solicitacoesVisiveis =
+        modoParaAutorizar ? solAutorizar : solDesautorizar;
+    final ordensVisiveis = modoParaAutorizar ? ocAutorizar : ocDesautorizar;
 
     final corpo = RefreshIndicator(
       color: CoresAquisio.primaria,
       onRefresh: () async => await widget.aoRecarregar?.call(),
-      child: ListView(
+      child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
-        children: [
-          _cartaoCabecalho(),
-          const SizedBox(height: 12),
-          _campoPesquisa(),
-          if (ambasAlcadas) ...[
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _cartaoCabecalho(),
+            if (ambasAlcadas) ...[
+              const SizedBox(height: 12),
+              _barraAbasSuperiores(
+                pendentesSolicitacoes: solAutorizar.length,
+                pendentesOrdens: ocAutorizar.length,
+              ),
+            ],
+            const SizedBox(height: 12),
+            _campoPesquisa(),
             const SizedBox(height: 10),
-            _filtrosAlcadas(solicitacoes.length, ordens.length),
-          ],
-          if (exibirSolicitacoes) ...[
-            const SizedBox(height: 16),
-            _tituloSecao(
-              icone: 'iconeAutorizarSol.svg',
-              titulo: 'Solicitações Aguardando Autorização',
-              quantidade: solicitacoes.length,
+            _filtrosAcao(
+              totalParaAutorizar: qtdAutorizarAtiva,
+              totalParaDesautorizar: qtdDesautorizarAtiva,
             ),
-            const SizedBox(height: 8),
-            if (solicitacoes.isEmpty)
-              _estadoVazio(
-                'Nenhuma solicitação aberta pendente de autorização.',
-              )
-            else
-              for (final sol in solicitacoes) _cartaoSolicitacao(sol),
-          ],
-          if (exibirOrdens) ...[
             const SizedBox(height: 16),
-            _tituloSecao(
-              icone: 'iconeOrdensCompra.svg',
-              titulo: 'Ordens de Compra',
-              quantidade: ordens.length,
-            ),
-            const SizedBox(height: 8),
-            if (ordens.isEmpty)
-              _estadoVazio('Nenhuma ordem de compra disponível no momento.')
-            else
-              for (final oc in ordens) _cartaoOrdemCompra(oc),
+            if (naAbaSolicitacoes && podeSol) ...[
+              _tituloSecao(
+                icone: 'iconeAutorizarSol.svg',
+                titulo: modoParaAutorizar
+                    ? 'Solicitações para Autorizar'
+                    : 'Solicitações para Desautorizar',
+                quantidade: solicitacoesVisiveis.length,
+              ),
+              const SizedBox(height: 8),
+              if (solicitacoesVisiveis.isEmpty)
+                _estadoVazio(
+                  modoParaAutorizar
+                      ? 'Nenhuma solicitação aberta aguardando autorização.'
+                      : 'Nenhuma solicitação autorizada disponível para retirar autorização.',
+                )
+              else
+                for (final sol in solicitacoesVisiveis) _cartaoSolicitacao(sol),
+            ] else if (!naAbaSolicitacoes && podeOc) ...[
+              _tituloSecao(
+                icone: 'iconeOrdensCompra.svg',
+                titulo: modoParaAutorizar
+                    ? 'Ordens de Compra para Autorizar'
+                    : 'Ordens de Compra para Desautorizar',
+                quantidade: ordensVisiveis.length,
+              ),
+              const SizedBox(height: 8),
+              if (ordensVisiveis.isEmpty)
+                _estadoVazio(
+                  modoParaAutorizar
+                      ? 'Nenhuma ordem de compra aberta aguardando autorização.'
+                      : 'Nenhuma ordem de compra autorizada disponível para retirar autorização.',
+                )
+              else
+                for (final oc in ordensVisiveis) _cartaoOrdemCompra(oc),
+            ],
           ],
-        ],
+        ),
       ),
     );
 
@@ -543,7 +578,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'Avaliação de solicitações abertas da equipe e liberação de ordens de compra antes do envio ao fornecedor.',
+                  'Avaliação de solicitações da equipe e liberação de ordens de compra antes do envio ao fornecedor.',
                   style: TextStyle(
                     fontSize: 12.5,
                     color: CoresAquisio.textoSuave,
@@ -557,14 +592,127 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
   }
 
+  Widget _barraAbasSuperiores({
+    required int pendentesSolicitacoes,
+    required int pendentesOrdens,
+  }) {
+    Widget itemAba({
+      required Key chave,
+      required AbaModuloAutorizacao valor,
+      required String icone,
+      required String rotulo,
+      required int pendentes,
+    }) {
+      final selecionada = _abaAtiva == valor;
+      return Expanded(
+        child: InkWell(
+          key: chave,
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _abaAtiva = valor),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            decoration: BoxDecoration(
+              color: selecionada
+                  ? CoresAquisio.primaria
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _iconeSvg(
+                  icone,
+                  tamanho: 15,
+                  cor: selecionada
+                      ? Colors.white
+                      : CoresAquisio.textoSecundario,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    rotulo,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: selecionada
+                          ? Colors.white
+                          : CoresAquisio.textoSecundario,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selecionada
+                        ? Colors.white.withValues(alpha: 0.22)
+                        : CoresAquisio.superficieSuave,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$pendentes',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: selecionada
+                          ? Colors.white
+                          : CoresAquisio.textoSecundario,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: CoresAquisio.superficie,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: CoresAquisio.borda),
+      ),
+      child: Row(
+        children: [
+          itemAba(
+            chave: const Key('aba_autorizacao_solicitacoes'),
+            valor: AbaModuloAutorizacao.solicitacoes,
+            icone: 'iconeAutorizarSol.svg',
+            rotulo: 'Solicitações',
+            pendentes: pendentesSolicitacoes,
+          ),
+          const SizedBox(width: 4),
+          itemAba(
+            chave: const Key('aba_autorizacao_ordens_compra'),
+            valor: AbaModuloAutorizacao.ordensCompra,
+            icone: 'iconeAutorizarOC.svg',
+            rotulo: 'Ordens de Compra',
+            pendentes: pendentesOrdens,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _campoPesquisa() {
     final possuiTexto = _buscaCtrl.text.trim().isNotEmpty;
+    final dica = _abaAtiva == AbaModuloAutorizacao.solicitacoes
+        ? 'Filtrar solicitação por número, justificativa ou solicitante...'
+        : 'Filtrar ordem por número, fornecedor ou comprador...';
     return TextField(
       key: const Key('campo_busca_autorizacoes'),
       controller: _buscaCtrl,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
-        hintText: 'Filtrar por número, justificativa ou fornecedor...',
+        hintText: dica,
         hintStyle: const TextStyle(fontSize: 13, color: CoresAquisio.dica),
         prefixIcon: Padding(
           padding: const EdgeInsets.all(12),
@@ -606,13 +754,21 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
   }
 
-  Widget _filtrosAlcadas(int totalSol, int totalOc) {
-    Widget chip(String rotulo, FiltroModuloAutorizacao valor) {
-      final selecionado = _filtroModulo == valor;
+  Widget _filtrosAcao({
+    required int totalParaAutorizar,
+    required int totalParaDesautorizar,
+  }) {
+    Widget chip({
+      required Key chave,
+      required String rotulo,
+      required FiltroAcaoAutorizacao valor,
+    }) {
+      final selecionado = _filtroAcao == valor;
       return ChoiceChip(
+        key: chave,
         label: Text(rotulo),
         selected: selecionado,
-        onSelected: (_) => setState(() => _filtroModulo = valor),
+        onSelected: (_) => setState(() => _filtroAcao = valor),
         selectedColor: CoresAquisio.primariaClara,
         backgroundColor: CoresAquisio.superficie,
         labelStyle: TextStyle(
@@ -633,11 +789,17 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          chip('Todas (${totalSol + totalOc})', FiltroModuloAutorizacao.tudo),
+          chip(
+            chave: const Key('filtro_acao_autorizar'),
+            rotulo: 'Para autorizar ($totalParaAutorizar)',
+            valor: FiltroAcaoAutorizacao.paraAutorizar,
+          ),
           const SizedBox(width: 8),
-          chip('Solicitações ($totalSol)', FiltroModuloAutorizacao.solicitacoes),
-          const SizedBox(width: 8),
-          chip('Ordens de Compra ($totalOc)', FiltroModuloAutorizacao.ordensCompra),
+          chip(
+            chave: const Key('filtro_acao_desautorizar'),
+            rotulo: 'Para desautorizar ($totalParaDesautorizar)',
+            valor: FiltroAcaoAutorizacao.paraDesautorizar,
+          ),
         ],
       ),
     );
@@ -701,6 +863,10 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
 
   Widget _cartaoSolicitacao(Solicitacao sol) {
     final codigo = sol.numero ?? sol.idServidor;
+    final aberta = sol.status == 'aberto';
+    final podeDesautorizar =
+        solicitacaoPodeRetirarAutorizacao(sol, widget.sessao);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -776,25 +942,25 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
               runSpacing: 8,
               children: [
                 OutlinedButton(
+                  key: Key('botao_detalhes_sol_$codigo'),
                   onPressed: () => _abrirDetalhesSolicitacao(sol),
                   child: const Text('Detalhes'),
                 ),
-                TextButton(
-                  key: Key('botao_recusar_sol_$codigo'),
-                  onPressed: () => _recusarSolicitacao(sol),
-                  style: TextButton.styleFrom(
-                    foregroundColor: CoresAquisio.erro,
+                if (aberta)
+                  FilledButton(
+                    key: Key('botao_autorizar_sol_$codigo'),
+                    onPressed: () => _autorizarSolicitacao(sol),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: CoresAquisio.sucesso,
+                    ),
+                    child: const Text('Autorizar'),
+                  )
+                else if (podeDesautorizar)
+                  OutlinedButton(
+                    key: Key('botao_retirar_autorizacao_sol_$codigo'),
+                    onPressed: () => _retirarAutorizacaoSolicitacao(sol),
+                    child: const Text('Retirar autorização'),
                   ),
-                  child: const Text('Recusar'),
-                ),
-                FilledButton(
-                  key: Key('botao_autorizar_sol_$codigo'),
-                  onPressed: () => _autorizarSolicitacao(sol),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: CoresAquisio.sucesso,
-                  ),
-                  child: const Text('Autorizar'),
-                ),
               ],
             ),
           ),
