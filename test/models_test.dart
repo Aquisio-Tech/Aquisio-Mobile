@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aquisio_mobile/data/auth_api_client.dart';
+import 'package:aquisio_mobile/data/notificacao_sistema_service.dart';
 import 'package:aquisio_mobile/model/categoria.dart';
 import 'package:aquisio_mobile/model/fila_sincronizacao.dart';
 import 'package:aquisio_mobile/model/notificacao.dart';
@@ -347,5 +348,124 @@ void main() {
       ),
     );
     expect(chamadas, ['GET /api/estabelecimentos']);
+  });
+
+  test('NotificacaoSistemaService dispara avisos de mudanca de status e resumo periodico do gerente conforme frequencia', () async {
+    final servico = NotificacaoSistemaService.instance;
+    servico.resetarParaTestes();
+
+    final solAberta = Solicitacao(
+      idLocal: 1,
+      idServidor: 142,
+      numero: 142,
+      departamentoId: 10,
+      solicitanteNome: 'Fernando',
+      justificativa: 'Insumos',
+      status: 'aberto',
+      situacaoEnvio: 'sincronizado',
+      dataAbertura: DateTime.utc(2026, 11, 10),
+    );
+    final ocAberta = OrdemCompra(
+      id: 1,
+      numero: 501,
+      fornecedorNome: 'Fornecedor A',
+      compradorNome: 'Carlos',
+      dataEmissao: DateTime.utc(2026, 11, 10),
+      valorTotal: 1500,
+      status: 'aberto',
+    );
+
+    servico.registrarEstadoBase(
+      solicitacoes: [solAberta],
+      ordensCompra: [ocAberta],
+      notificacoes: const [],
+    );
+
+    final solAutorizada = Solicitacao(
+      idLocal: 1,
+      idServidor: 142,
+      numero: 142,
+      departamentoId: 10,
+      solicitanteNome: 'Fernando',
+      justificativa: 'Insumos',
+      status: 'autorizado',
+      dataAbertura: DateTime.utc(2026, 11, 10),
+    );
+
+    // 1. Dispara imediatamente quando uma Solicitação muda de status
+    final qtdDisparos = await servico.processarAtualizacoesDeStatus(
+      solicitacoes: [solAutorizada],
+      ordensCompra: [ocAberta],
+      notificacoes: const [],
+      agora: DateTime.utc(2026, 11, 18, 9, 0),
+    );
+    expect(qtdDisparos, 1);
+    expect(
+      servico.historicoDisparos.first.titulo,
+      'Solicitação SOL #142 atualizada',
+    );
+
+    // 2. Com frequência personalizada para "1 vez ao dia", bloqueia novo disparo antes de 24h
+    await servico.definirFrequenciaStatus(
+      FrequenciaNotificacaoStatus.umaVezAoDia,
+    );
+    final ocAutorizada = OrdemCompra(
+      id: 1,
+      numero: 501,
+      fornecedorNome: 'Fornecedor A',
+      compradorNome: 'Carlos',
+      dataEmissao: DateTime.utc(2026, 11, 10),
+      valorTotal: 1500,
+      status: 'autorizado',
+    );
+    final disparoBloqueado = await servico.processarAtualizacoesDeStatus(
+      solicitacoes: [solAutorizada],
+      ordensCompra: [ocAutorizada],
+      notificacoes: const [],
+      agora: DateTime.utc(2026, 11, 18, 12, 0),
+    );
+    expect(disparoBloqueado, 0);
+
+    // 3. Resumo periódico para o Gerente de Compras informando solicitações e ordens pendentes
+    const gerenteCompras = Sessao(
+      usuarioId: 2,
+      nome: 'Mariana Souza',
+      email: 'mariana.gerente@aquisio.com',
+      perfil: 'gerente',
+      permissoes: ['solicitacoes.authorize', 'ordens.authorize'],
+      departamentoCodigo: 'COM',
+      departamentoNome: 'Compras',
+    );
+    await servico.definirFrequenciaResumoGerente(
+      FrequenciaResumoGerente.duasVezesAoDia,
+    );
+    final enviouResumo = await servico.verificarResumoAutorizacoesGerente(
+      sessao: gerenteCompras,
+      solicitacoes: [solAberta],
+      ordensCompra: [ocAberta],
+      agora: DateTime.utc(2026, 11, 18, 9, 0),
+    );
+    expect(enviouResumo, isTrue);
+    expect(
+      servico.historicoDisparos.first.mensagem,
+      contains('1 solicitação(ões) e 1 ordem(ns) de compra aguardam sua autorização'),
+    );
+
+    // Não repete antes de 12h (2x ao dia), mas permite após 12h
+    final bloqueouAntes12h = await servico.verificarResumoAutorizacoesGerente(
+      sessao: gerenteCompras,
+      solicitacoes: [solAberta],
+      ordensCompra: [ocAberta],
+      agora: DateTime.utc(2026, 11, 18, 15, 0),
+    );
+    expect(bloqueouAntes12h, isFalse);
+
+    final liberouApos12h = await servico.verificarResumoAutorizacoesGerente(
+      sessao: gerenteCompras,
+      solicitacoes: [solAberta],
+      ordensCompra: [ocAberta],
+      agora: DateTime.utc(2026, 11, 18, 21, 5),
+    );
+    expect(liberouApos12h, isTrue);
   });
 }
