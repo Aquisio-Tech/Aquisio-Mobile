@@ -12,10 +12,10 @@ O usuário entra com o mesmo e-mail e senha do AQUISIO e, a partir daí, vê ape
 - **Início:** resumo com a quantidade de solicitações do departamento em cada status, as pendências de autorização e as notificações não lidas, com atalho para cada lista.
 - **Busca de produtos:** pesquisa por código, nome ou descrição, com busca aninhada de categoria.
 - **Solicitações:** criação, edição e acompanhamento das solicitações do próprio departamento, com a opção de repetir uma solicitação anterior.
-- **Autorização de solicitações:** o gerente do departamento autoriza, recusa ou retira a autorização das solicitações da sua equipe.
-- **Autorização de ordens de compra:** o gerente de compras autoriza ou retira a autorização das ordens montadas pelos compradores, antes do envio ao fornecedor.
-- **Notificações:** central de avisos do sistema, com contador de não lidas e acesso direto ao registro relacionado.
-- **Perfil:** dados do usuário, estabelecimento ativo, troca de senha, sincronização manual e saída do app.
+- **Autorização de solicitações:** o gerente do departamento autoriza ou retira a autorização das solicitações da sua equipe (em aba separada com filtros *Para autorizar* e *Para desautorizar*, sem permitir criar, editar ou cancelar pedidos pela tela de autorização).
+- **Autorização de ordens de compra:** o gerente de compras autoriza ou retira a autorização das ordens montadas pelos compradores, antes do envio ao fornecedor ou lançamento em nota fiscal.
+- **Notificações:** central de avisos do sistema, contador de não lidas, acesso direto ao registro relacionado e **notificações push no celular (Firebase / Android)** para atualizações de status e resumo periódico de pendências para gerentes, com frequência personalizável.
+- **Perfil:** dados do usuário, troca de estabelecimento ativo (online), troca de senha, personalização da frequência das notificações no celular, sincronização manual e saída do app.
 
 ### Perfis atendidos:
 | Perfil | O que aparece no app |
@@ -30,7 +30,7 @@ Compradores e administradores também podem usar o app. Nesse caso, a lista de s
 1. **Login:** e-mail e senha, validados pelo servidor. Só usuários ativos entram. Depois de várias tentativas inválidas seguidas, o acesso fica bloqueado temporariamente e o aviso aparece na própria tela. A sessão fica salva de forma segura no aparelho, então ao abrir o app de novo não é preciso entrar outra vez, mesmo sem internet. Se a sessão expirar, o app pede o login novamente sem perder as solicitações que ainda aguardam envio.
 2. **Esqueci minha senha:** na tela de login, o usuário informa o e-mail e o app solicita o envio do link de redefinição. Ao abrir o link recebido, o usuário cadastra a nova senha. Por segurança, a resposta é sempre a mesma, exista ou não o e-mail informado.
 3. **Troca de senha:** no perfil, informando a senha atual e a nova. A nova senha segue as regras mínimas do sistema (12 caracteres, letras maiúsculas e minúsculas, números e símbolos), e o app mostra enquanto o usuário digita quais regras ainda faltam.
-4. **Estabelecimento:** se o usuário estiver vinculado a mais de um estabelecimento (matriz ou filiais), escolhe em qual vai trabalhar logo após o login e pode trocar depois pelo perfil. Os dados exibidos são sempre os do estabelecimento ativo.
+4. **Estabelecimento:** se o usuário estiver vinculado a mais de um estabelecimento (matriz ou filiais), escolhe em qual vai trabalhar logo após o login e pode trocar depois pelo perfil (com conexão ativa à internet para carregar os dados da unidade). Os dados exibidos são sempre os do estabelecimento ativo.
 
 ### Busca de produtos (busca aninhada)
 A busca é usada ao adicionar itens na solicitação e filtra a lista a cada caractere digitado, por código, nome ou descrição. Antes de digitar, aparecem no topo os produtos que o usuário pediu recentemente.
@@ -45,36 +45,34 @@ O filtro de categoria abre uma segunda busca dentro da primeira. Nela o usuário
 - **Sem internet:** a solicitação criada ou editada sem conexão aparece marcada como **aguardando envio** e recebe o número definitivo assim que chega ao servidor.
 
 ### Autorização de solicitações (gerente de departamento)
-A aba lista as solicitações abertas do departamento sob responsabilidade do gerente, da mais antiga para a mais recente. No detalhe, o gerente confere solicitante, justificativa e itens, e pode:
+A Central de Autorizações separa **Solicitações** e **Ordens de Compra** em duas abas superiores e traz os filtros **Para autorizar** e **Para desautorizar**. Na aba de Solicitações, são listadas as solicitações abertas do departamento sob responsabilidade do gerente, da mais antiga para a mais recente. No detalhe (`modoAutorizacao`), o gerente confere solicitante, justificativa e itens (sem botões de criar, editar, repetir ou cancelar), e pode:
 - **Autorizar** a solicitação, liberando os itens para o setor de compras;
-- **Recusar** a solicitação, informando o motivo, que é obrigatório;
-- **Retirar a autorização**, enquanto nenhum item tiver entrado em cotação ou em ordem de compra;
-- **Cancelar itens autorizados** que ainda não entraram em cotação nem em ordem de compra.
+- **Retirar a autorização**, enquanto nenhum item tiver entrado em cotação, ordem de compra, atendimento ou conclusão (`em_cotacao`, `em_ordem`, `atendido`, `concluido`).
 
 A data e o responsável pela autorização ficam registrados na solicitação.
 
 ### Autorização de ordens de compra (gerente de compras)
-A aba lista as ordens de compra em aberto montadas pelos compradores do departamento do gerente. O detalhe mostra o fornecedor, o comprador responsável, a data de emissão, os itens (produto, quantidade, preço unitário, condição de pagamento, prazo de entrega e subtotal) e o valor total. O gerente pode:
+Na aba de Ordens de Compra, são listadas as ordens em aberto ou autorizadas montadas pelos compradores. O detalhe mostra o fornecedor, o comprador responsável, a data de emissão, os itens (produto, quantidade, preço unitário, condição de pagamento, prazo de entrega e subtotal) e o valor total. O gerente pode:
 - **Autorizar** a ordem, liberando o envio ao fornecedor;
-- **Retirar a autorização**, enquanto a ordem ainda não tiver sido enviada.
+- **Retirar a autorização**, enquanto nenhum item da ordem tiver sido lançado em nota fiscal (`parcial` ou `atendido`).
 
 ### Notificações
 - O contador de não lidas aparece no ícone de notificações e na tela inicial.
-- A lista vai da mais recente para a mais antiga. Cada notificação abre em detalhe e pode ser marcada como lida, uma a uma ou todas de uma vez. O usuário vê apenas as próprias notificações.
+- A lista vai da mais recente para a mais antiga. Cada notificação abre em detalhe e pode ser marcada como lida, uma a uma ou todas de uma vez (funcionando também em modo offline com envio posterior via fila FIFO). O usuário vê apenas as próprias notificações.
 - Do detalhe, o usuário abre direto a solicitação ou a ordem de compra relacionada.
 - As notificações são as mesmas geradas pelo sistema web, como solicitação do departamento autorizada ou com item cancelado e ordem de compra autorizada, aceita ou recusada.
-- Quando a sincronização traz notificações novas, o aparelho exibe um aviso na barra de notificações do sistema.
+- **Notificações no celular (Firebase / Android):** sempre que o status de uma solicitação ou ordem de compra é atualizado, ou para enviar ao gerente um resumo periódico informando quantas solicitações e ordens aguardam autorização, o app dispara a notificação na barra do aparelho — permitindo personalizar a frequência de ambos os avisos diretamente na aba **Perfil**.
 
 ### Funcionamento sem internet
 | Funcionalidade | Sem internet |
 |---|---|
 | Primeiro login | Precisa de internet |
-| Abrir o app já logado | Funciona |
+| Abrir o app já logado | Funciona (sessão restaurada do armazenamento local / SQLite) |
 | Buscar produtos | Funciona, com o catálogo guardado no aparelho |
 | Criar e editar solicitação aberta | Funciona; fica aguardando envio |
 | Acompanhar solicitações e ordens | Funciona, com os dados da última sincronização |
 | Ler notificações e marcar como lida | Funciona; a leitura é enviada depois |
-| Autorizar, recusar ou retirar autorização | Precisa de internet, porque depende da situação atual do documento no servidor |
+| Autorizar, retirar autorização ou trocar estabelecimento | Precisa de internet, porque depende da situação atual do documento/unidade no servidor |
 | Esqueci minha senha e troca de senha | Precisa de internet |
 
 A sincronização acontece ao abrir o app, quando a conexão volta, ao puxar uma lista para baixo e periodicamente enquanto o app estiver aberto. Primeiro são enviadas as operações pendentes, na ordem em que foram feitas. Depois são baixados o catálogo de produtos, as solicitações, as ordens de compra e as notificações. Se o servidor recusar uma operação (por exemplo, um produto inativado depois que o pedido foi feito), a solicitação fica marcada com erro e o motivo aparece para o usuário corrigir.

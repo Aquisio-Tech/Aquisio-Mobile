@@ -397,5 +397,10 @@ void main() {
     expect(listaFinal.single.idServidor, 99);
     expect(listaFinal.single.numero, 105);
     expect(listaFinal.single.situacaoEnvio, 'sincronizado');
+
+    await repo.limparDadosLocais();
+    expect(await CategoriaRepository().listar(), isEmpty);
+    expect(await ProdutoRepository().listar(apenasAtivos: false), isEmpty);
+    expect(await SolicitacaoRepository().listar(), isEmpty);
   });
 }

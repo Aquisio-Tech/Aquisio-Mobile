@@ -232,6 +232,19 @@ class AquisioRepository {
     );
   }
 
+  /// Apaga todos os dados locais das tabelas do SQLite ao encerrar a sessão (logout).
+  Future<void> limparDadosLocais() async {
+    if (_modoTesteOffline || !_usarBancoLocal) return;
+    try {
+      await _filaRepo.limpar();
+      await _solicitacaoRepo.limpar();
+      await _ordemRepo.limpar();
+      await _notificacaoRepo.limpar();
+      await _produtoRepo.limpar();
+      await _categoriaRepo.limpar();
+    } catch (_) {}
+  }
+
   Future<List<OpcaoEstabelecimento>> listarEstabelecimentos() async {
     if (_modoTesteOffline) {
       return OpcaoEstabelecimento.padrao;

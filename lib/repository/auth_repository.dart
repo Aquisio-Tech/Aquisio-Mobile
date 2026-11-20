@@ -5,6 +5,7 @@ import '../data/token_storage.dart';
 import '../model/sessao.dart';
 import '../telas/estabelecimento/tela_selecao_estabelecimento.dart';
 import '../telas/produtos/tela_busca_produtos.dart';
+import 'aquisio_repository.dart';
 import 'sessao_repository.dart';
 
 /// Resultado completo do login com a sessão autenticada e as unidades disponíveis.
@@ -244,6 +245,22 @@ class AuthRepository {
     );
   }
 
+  /// Restaura a sessão ativa salva no aparelho (TokenStorage ou SQLite) para reabrir sem login.
+  Future<Sessao?> restaurarSessaoAtiva() async {
+    final salvaStorage = await _storage.restaurarSessaoSalva();
+    if (salvaStorage != null) return salvaStorage;
+    if (_modoTesteOffline) return null;
+    try {
+      final salvaSqlite = await _sessaoRepository?.obterAtiva();
+      if (salvaSqlite != null) {
+        await _storage.atualizarSessao(salvaSqlite);
+      }
+      return salvaSqlite;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Revoga o token ativo no servidor (`POST /api/auth/logout`) e limpa os dados locais.
   Future<void> logout() async {
     if (!_modoTesteOffline &&
@@ -257,6 +274,9 @@ class AuthRepository {
     await _storage.limpar();
     try {
       await _sessaoRepository?.limpar();
+    } catch (_) {}
+    try {
+      await AquisioRepository.instance.limparDadosLocais();
     } catch (_) {}
   }
 
