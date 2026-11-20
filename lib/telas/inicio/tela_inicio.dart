@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../data/auth_api_client.dart';
+import '../../data/notificacao_sistema_service.dart';
 import '../../data/token_storage.dart';
 import '../../model/notificacao.dart';
 import '../../model/ordem_compra.dart';
@@ -75,18 +76,25 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       _solicitacoesDepartamento = _criarSolicitacoesIniciais(_sessao);
       _notificacoes = _criarNotificacoesIniciais();
       _ordensCompra = _criarOrdensCompraIniciais();
+      NotificacaoSistemaService.instance.registrarEstadoBase(
+        solicitacoes: _solicitacoesDepartamento,
+        ordensCompra: _ordensCompra,
+        notificacoes: _notificacoes,
+      );
     } else {
       _solicitacoesDepartamento = [];
       _notificacoes = [];
       _ordensCompra = [];
-      if (!_semConexao) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _sincronizarAgora(silencioso: true);
-          }
-        });
-      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _sincronizarAgora(silencioso: true);
+        }
+      });
     }
+
+    NotificacaoSistemaService.instance.inicializarParaSessao(_sessao).then((_) {
+      if (mounted) setState(() {});
+    });
 
     if (widget.semConexaoInicial == null &&
         !Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -609,7 +617,19 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         _estabelecimentos = estabsRemotos;
       });
 
-      if (!silencioso) {
+      await NotificacaoSistemaService.instance.processarAtualizacoesDeStatus(
+        solicitacoes: solicitacoesMescladas,
+        ordensCompra: ordensRemotas,
+        notificacoes: notificacoesRemotas,
+      );
+      await NotificacaoSistemaService.instance
+          .verificarResumoAutorizacoesGerente(
+            sessao: sessaoAtualizada,
+            solicitacoes: solicitacoesMescladas,
+            ordensCompra: ordensRemotas,
+          );
+
+      if (!silencioso && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Dados sincronizados com o servidor.'),
@@ -656,6 +676,19 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   }
 
   Future<void> _trocarEstabelecimento() async {
+    if (_semConexao) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'A troca de estabelecimento requer conexão ativa para carregar os dados da unidade.',
+          ),
+          backgroundColor: CoresAquisio.aviso,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final escolhido = await Navigator.of(context).push<OpcaoEstabelecimento>(
       MaterialPageRoute<OpcaoEstabelecimento>(
         builder: (_) => TelaSelecaoEstabelecimento(
@@ -801,8 +834,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                         if (_naoLidas > 0)
                           TextButton(
                             onPressed: () {
-                              if (!_semConexao &&
-                                  !AquisioRepository.instance.modoTesteOffline) {
+                              if (!AquisioRepository.instance.modoTesteOffline) {
                                 AquisioRepository.instance
                                     .marcarTodasNotificacoesLidas()
                                     .ignore();
@@ -848,8 +880,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                       InkWell(
                         onTap: () {
                           if (!item.lida) {
-                            if (!_semConexao &&
-                                !AquisioRepository.instance.modoTesteOffline) {
+                            if (!AquisioRepository.instance.modoTesteOffline) {
                               AquisioRepository.instance
                                   .marcarNotificacaoLida(item.id)
                                   .ignore();
@@ -1982,6 +2013,13 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         _solicitacoesDepartamento = [atualizada, ..._solicitacoesDepartamento];
       }
     });
+    NotificacaoSistemaService.instance
+        .processarAtualizacoesDeStatus(
+          solicitacoes: _solicitacoesDepartamento,
+          ordensCompra: _ordensCompra,
+          notificacoes: _notificacoes,
+        )
+        .ignore();
   }
 
   void _atualizarOrdemNaLista(OrdemCompra atualizada) {
@@ -1993,6 +2031,13 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         _ordensCompra = [atualizada, ..._ordensCompra];
       }
     });
+    NotificacaoSistemaService.instance
+        .processarAtualizacoesDeStatus(
+          solicitacoes: _solicitacoesDepartamento,
+          ordensCompra: _ordensCompra,
+          notificacoes: _notificacoes,
+        )
+        .ignore();
   }
 
   Widget _abaAutorizacoesInicial() {
@@ -2057,6 +2102,8 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        _cartaoPreferenciasNotificacao(),
         const SizedBox(height: 16),
         Material(
           color: CoresAquisio.superficie,
@@ -2146,6 +2193,204 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _cartaoPreferenciasNotificacao() {
+    final servico = NotificacaoSistemaService.instance;
+    final ehGerente = _exibeAbaAutorizacoes;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: CoresAquisio.superficie,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: CoresAquisio.borda),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _iconeSvg(
+                'iconeNotificacao.svg',
+                tamanho: 18,
+                cor: CoresAquisio.primaria,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Notificações no Celular (Firebase)',
+                  style: TextStyle(
+                    fontFamily: 'Montserrat',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: CoresAquisio.texto,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Personalize a frequência dos alertas na barra de notificações do aparelho.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: CoresAquisio.textoSuave,
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Atualizações de status (Solicitações e Ordens)',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: CoresAquisio.texto,
+            ),
+          ),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<FrequenciaNotificacaoStatus>(
+            key: const Key('seletor_frequencia_status_notificacao'),
+            initialValue: servico.frequenciaStatus,
+            isExpanded: true,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: CoresAquisio.superficieCampo,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: CoresAquisio.borda),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: CoresAquisio.borda),
+              ),
+            ),
+            items: [
+              for (final freq in FrequenciaNotificacaoStatus.values)
+                DropdownMenuItem(
+                  value: freq,
+                  child: Text(
+                    freq.rotulo,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+            ],
+            onChanged: (nova) async {
+              if (nova == null) return;
+              await servico.definirFrequenciaStatus(nova);
+              if (!mounted) return;
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Frequência de atualização de status: ${nova.rotulo}.',
+                  ),
+                  backgroundColor: CoresAquisio.primaria,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
+          ),
+          if (ehGerente) ...[
+            const SizedBox(height: 14),
+            const Text(
+              'Resumo de autorizações pendentes (Gerente)',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: CoresAquisio.texto,
+              ),
+            ),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<FrequenciaResumoGerente>(
+              key: const Key('seletor_frequencia_resumo_gerente'),
+              initialValue: servico.frequenciaResumoGerente,
+              isExpanded: true,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: CoresAquisio.superficieCampo,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: CoresAquisio.borda),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: CoresAquisio.borda),
+                ),
+              ),
+              items: [
+                for (final freq in FrequenciaResumoGerente.values)
+                  DropdownMenuItem(
+                    value: freq,
+                    child: Text(
+                      freq.rotulo,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+              ],
+              onChanged: (nova) async {
+                if (nova == null) return;
+                await servico.definirFrequenciaResumoGerente(nova);
+                if (!mounted) return;
+                setState(() {});
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Frequência do resumo de autorizações: ${nova.rotulo}.',
+                    ),
+                    backgroundColor: CoresAquisio.primaria,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                key: const Key('botao_enviar_resumo_autorizacoes_agora'),
+                onPressed: () async {
+                  await servico.verificarResumoAutorizacoesGerente(
+                    sessao: _sessao,
+                    solicitacoes: _solicitacoesDepartamento,
+                    ordensCompra: _ordensCompra,
+                    forcarEnvioImediato: true,
+                  );
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Resumo de pendências enviado para a barra de notificações do aparelho.',
+                      ),
+                      backgroundColor: CoresAquisio.sucesso,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
+                icon: _iconeSvg(
+                  'iconeNotificacao.svg',
+                  tamanho: 15,
+                  cor: CoresAquisio.primaria,
+                ),
+                label: const Text(
+                  'Receber resumo agora',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

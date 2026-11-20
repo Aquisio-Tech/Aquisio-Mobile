@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aquisio_mobile/data/auth_api_client.dart';
+import 'package:aquisio_mobile/data/notificacao_sistema_service.dart';
 import 'package:aquisio_mobile/main.dart';
 import 'package:aquisio_mobile/model/sessao.dart';
 import 'package:aquisio_mobile/model/solicitacao.dart';
@@ -1056,6 +1057,104 @@ void main() {
       expect(
         find.byKey(const Key('botao_retirar_autorizacao_oc_501')),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'perfil configura frequencia de notificacoes, envia resumo do gerente e bloqueia troca de unidade offline',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      NotificacaoSistemaService.instance.resetarParaTestes();
+
+      const sessaoGerente = Sessao(
+        usuarioId: 2,
+        nome: 'Mariana Souza',
+        email: 'mariana.gerente@aquisio.com',
+        perfil: 'gerente',
+        permissoes: [
+          'solicitacoes.view',
+          'solicitacoes.create',
+          'solicitacoes.authorize',
+          'ordens.authorize',
+        ],
+        empresaId: 1,
+        departamentoId: 3,
+        departamentoNome: 'Compras',
+        departamentoCodigo: 'COM',
+        estabelecimentoId: 1,
+        estabelecimentoNome: 'MATRIZ — Matriz',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: const TelaInicio(
+            sessao: sessaoGerente,
+            semConexaoInicial: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tenta trocar de estabelecimento no modo offline e confirma a trava de segurança.
+      await _tocarEm(tester, find.text('MATRIZ — Matriz'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'A troca de estabelecimento requer conexão ativa para carregar os dados da unidade.',
+        ),
+        findsOneWidget,
+      );
+
+      // Navega para a aba Perfil para configurar frequência de notificações Firebase.
+      await _tocarEm(tester, find.text('Perfil'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Notificações no Celular (Firebase)'), findsOneWidget);
+      expect(
+        find.byKey(const Key('seletor_frequencia_status_notificacao')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('seletor_frequencia_resumo_gerente')),
+        findsOneWidget,
+      );
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('seletor_frequencia_status_notificacao')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 vezes ao dia (a cada 12h)').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        NotificacaoSistemaService.instance.frequenciaStatus,
+        FrequenciaNotificacaoStatus.duasVezesAoDia,
+      );
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('botao_enviar_resumo_autorizacoes_agora')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        NotificacaoSistemaService.instance.historicoDisparos,
+        isNotEmpty,
+      );
+      expect(
+        NotificacaoSistemaService.instance.historicoDisparos.first.tipo,
+        'resumo_gerente',
+      );
+      expect(
+        NotificacaoSistemaService.instance.historicoDisparos.first.titulo,
+        'Resumo de Autorizações Pendentes',
       );
     },
   );

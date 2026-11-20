@@ -60,6 +60,31 @@ class _TelaLoginState extends State<TelaLogin> {
   });
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.authRepository == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _tentarRestaurarSessaoSalva();
+      });
+    }
+  }
+
+  Future<void> _tentarRestaurarSessaoSalva() async {
+    final repositorio = widget.authRepository ?? AuthRepository.instance;
+    final sessaoSalva = await repositorio.restaurarSessaoAtiva();
+    if (sessaoSalva == null || !mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => TelaInicio(
+          sessao: sessaoSalva,
+          estabelecimentos: widget.estabelecimentosDisponiveis,
+        ),
+      ),
+    );
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _senhaController.dispose();
