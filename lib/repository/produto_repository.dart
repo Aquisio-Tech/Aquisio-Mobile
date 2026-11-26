@@ -3,7 +3,7 @@ import '../data/dao/categoria_dao.dart';
 import '../data/dao/produto_dao.dart';
 import '../model/categoria.dart';
 import '../model/produto.dart';
-import '../telas/produtos/tela_busca_produtos.dart';
+import '../data/catalogo_produtos_padrao.dart';
 
 /// Repository da tabela `produto` (catálogo offline, filtro por categoria e recentes).
 class ProdutoRepository {

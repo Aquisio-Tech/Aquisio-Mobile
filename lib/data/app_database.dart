@@ -10,6 +10,7 @@ class AppDatabase {
 
   Database? _db;
 
+  /// Retorna a conexão aberta com o banco SQLite local (abrindo na primeira chamada).
   Future<Database> get database async {
     _db ??= await _abrir();
     return _db!;
@@ -20,14 +21,34 @@ class AppDatabase {
     final caminho = p.join(dir, 'aquisio_mobile.db');
     return openDatabase(
       caminho,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, versao) async {
         await criarTabelas(db);
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _adicionarColunaSeAusente(db, 'solicitacao', 'solicitante_id', 'INTEGER');
+          await _adicionarColunaSeAusente(db, 'ordem_compra', 'comprador_id', 'INTEGER');
+          await _adicionarColunaSeAusente(db, 'notificacao', 'destinatario_id', 'INTEGER');
+        }
+      },
     );
+  }
+
+  static Future<void> _adicionarColunaSeAusente(
+    Database db,
+    String tabela,
+    String coluna,
+    String tipo,
+  ) async {
+    final colunas = await db.rawQuery('PRAGMA table_info($tabela)');
+    final existe = colunas.any((c) => c['name']?.toString() == coluna);
+    if (!existe) {
+      await db.execute('ALTER TABLE $tabela ADD COLUMN $coluna $tipo');
+    }
   }
 
   /// Cria as 9 tabelas locais do AQUISIO Mobile.
@@ -75,6 +96,7 @@ class AppDatabase {
         id_servidor INTEGER UNIQUE,
         numero INTEGER,
         departamento_id INTEGER NOT NULL,
+        solicitante_id INTEGER,
         solicitante_nome TEXT NOT NULL,
         justificativa TEXT NOT NULL,
         status TEXT NOT NULL,
@@ -118,6 +140,7 @@ class AppDatabase {
         id INTEGER PRIMARY KEY,
         numero INTEGER NOT NULL,
         fornecedor_nome TEXT NOT NULL,
+        comprador_id INTEGER,
         comprador_nome TEXT NOT NULL,
         data_emissao TEXT NOT NULL,
         valor_total REAL NOT NULL,
@@ -151,7 +174,8 @@ class AppDatabase {
         data TEXT NOT NULL,
         data_leitura TEXT,
         referencia_tipo TEXT,
-        referencia_id INTEGER
+        referencia_id INTEGER,
+        destinatario_id INTEGER
       )
     ''');
   }

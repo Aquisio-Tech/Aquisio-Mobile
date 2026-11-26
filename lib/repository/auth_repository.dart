@@ -1,10 +1,11 @@
 import 'dart:io';
 
 import '../data/auth_api_client.dart';
+import '../data/notificacao_sistema_service.dart';
 import '../data/token_storage.dart';
 import '../model/sessao.dart';
-import '../telas/estabelecimento/tela_selecao_estabelecimento.dart';
-import '../telas/produtos/tela_busca_produtos.dart';
+import '../data/catalogo_produtos_padrao.dart';
+import '../data/opcao_estabelecimento.dart';
 import 'aquisio_repository.dart';
 import 'sessao_repository.dart';
 
@@ -28,6 +29,7 @@ class AuthRepository {
     TokenStorage? tokenStorage,
     SessaoRepository? sessaoRepository,
     bool? modoTesteOffline,
+    this.montarSessaoOffline,
   }) : _api = apiClient ?? AuthApiClient(),
        _storage = tokenStorage ?? TokenStorage.instance,
        _sessaoRepository =
@@ -47,19 +49,28 @@ class AuthRepository {
   final SessaoRepository? _sessaoRepository;
   final bool _modoTesteOffline;
 
+  /// Fábrica de sessão simulada, usada apenas pelos testes automatizados
+  /// (o app real sempre autentica na API).
+  final Sessao Function(String email)? montarSessaoOffline;
+
   /// Autentica o usuário na API (`POST /api/auth/login`) e carrega seus estabelecimentos (`GET /api/auth/contextos`).
   Future<ResultadoAutenticacao> login({
     required String email,
     required String senha,
     bool manterConectado = false,
-    List<OpcaoEstabelecimento> estabelecimentosPadrao =
-        OpcaoEstabelecimento.padrao,
+    List<OpcaoEstabelecimento> estabelecimentosPadrao = const [],
   }) async {
     final emailNormalizado = email.trim().toLowerCase();
 
     if (_modoTesteOffline) {
+      final construtor = montarSessaoOffline;
+      if (construtor == null) {
+        throw StateError(
+          'Modo de teste offline exige a fábrica montarSessaoOffline.',
+        );
+      }
       await Future<void>.delayed(const Duration(milliseconds: 500));
-      final sessaoSimulada = _montarSessaoOffline(emailNormalizado);
+      final sessaoSimulada = construtor(emailNormalizado);
       await _storage.salvar(
         token: 'test-token',
         sessao: sessaoSimulada,
@@ -176,7 +187,7 @@ class AuthRepository {
       email: sessao.email,
       perfil: sessao.perfil,
       permissoes: sessao.permissoes,
-      empresaId: sessao.empresaId ?? 1,
+      empresaId: sessao.empresaId,
       departamentoId: sessao.departamentoId,
       departamentoNome: sessao.departamentoNome,
       departamentoCodigo: sessao.departamentoCodigo,
@@ -245,20 +256,17 @@ class AuthRepository {
     );
   }
 
-  /// Restaura a sessão ativa salva no aparelho (TokenStorage ou SQLite) para reabrir sem login.
+  /// Restaura a sessão ativa apenas se houver token Bearer válido salvo no aparelho.
   Future<Sessao?> restaurarSessaoAtiva() async {
-    final salvaStorage = await _storage.restaurarSessaoSalva();
-    if (salvaStorage != null) return salvaStorage;
-    if (_modoTesteOffline) return null;
+    return _storage.restaurarSessaoSalva();
+  }
+
+  /// Limpa apenas as credenciais expiradas mantendo rascunhos e fila offline no SQLite.
+  Future<void> invalidarSessaoExpirada() async {
+    await _storage.limpar();
     try {
-      final salvaSqlite = await _sessaoRepository?.obterAtiva();
-      if (salvaSqlite != null) {
-        await _storage.atualizarSessao(salvaSqlite);
-      }
-      return salvaSqlite;
-    } catch (_) {
-      return null;
-    }
+      await _sessaoRepository?.limpar();
+    } catch (_) {}
   }
 
   /// Revoga o token ativo no servidor (`POST /api/auth/logout`) e limpa os dados locais.
@@ -271,6 +279,7 @@ class AuthRepository {
       } catch (_) {}
     }
     CatalogoProdutosPadrao.limparCache();
+    await NotificacaoSistemaService.instance.encerrarSessaoUsuario();
     await _storage.limpar();
     try {
       await _sessaoRepository?.limpar();
@@ -355,45 +364,6 @@ class AuthRepository {
   static int? _lerInt(Object? valor) {
     if (valor == null) return null;
     return int.tryParse(valor.toString());
-  }
-
-  Sessao _montarSessaoOffline(String email) {
-    final prefixo = email.split('@').first;
-    final partes = prefixo
-        .split(RegExp(r'[._-]+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    final nomeFormatado = partes.isEmpty
-        ? 'Usuário AQUISIO'
-        : partes
-              .map(
-                (p) => '${p[0].toUpperCase()}${p.substring(1).toLowerCase()}',
-              )
-              .join(' ');
-
-    final ehGerenteCompras =
-        email.contains('compras') || email.contains('diretor');
-    final ehGerente = ehGerenteCompras || email.contains('gerente');
-
-    final permissoes = <String>[
-      'solicitacoes.view',
-      'solicitacoes.create',
-      if (ehGerente) 'solicitacoes.authorize',
-      if (ehGerenteCompras) 'ordens.authorize',
-    ];
-
-    return Sessao(
-      usuarioId: 1,
-      nome: nomeFormatado,
-      email: email,
-      perfil: ehGerente ? 'gerente' : 'funcionario',
-      permissoes: permissoes,
-      empresaId: 1,
-      departamentoId: ehGerenteCompras ? 10 : 1,
-      departamentoNome: ehGerenteCompras ? 'Compras & Suprimentos' : 'TI',
-      departamentoCodigo: ehGerenteCompras ? 'compras' : 'ti',
-      ultimaSincronizacao: DateTime.now(),
-    );
   }
 }
 

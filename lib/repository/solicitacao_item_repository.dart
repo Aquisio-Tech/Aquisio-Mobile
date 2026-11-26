@@ -1,5 +1,7 @@
+import '../data/app_database.dart';
 import '../data/dao/produto_dao.dart';
 import '../data/dao/solicitacao_item_dao.dart';
+import '../model/produto.dart';
 import '../model/solicitacao_item.dart';
 
 /// Repository da tabela `solicitacao_item` (itens da solicitação, vínculo com produto e travas de status).
@@ -11,6 +13,7 @@ class SolicitacaoItemRepository {
   Future<List<SolicitacaoItem>> listarPorSolicitacao(
     int solicitacaoIdLocal, {
     bool incluirCancelados = true,
+    Map<int, Produto>? produtosPorId,
   }) async {
     final itens = await _dao.listarPorSolicitacao(
       solicitacaoIdLocal,
@@ -18,12 +21,13 @@ class SolicitacaoItemRepository {
     );
     if (itens.isEmpty) return const [];
 
-    final produtos = await _produtoDao.pesquisar(apenasAtivos: false);
-    final produtosPorId = {for (final p in produtos) p.id: p};
+    final mapaProdutos =
+        produtosPorId ??
+        {for (final p in await _produtoDao.pesquisar(apenasAtivos: false)) p.id: p};
 
     return [
       for (final item in itens)
-        produtosPorId[item.produtoId] == null
+        mapaProdutos[item.produtoId] == null
             ? item
             : SolicitacaoItem(
                 idLocal: item.idLocal,
@@ -34,35 +38,28 @@ class SolicitacaoItemRepository {
                 quantidade: item.quantidade,
                 observacao: item.observacao,
                 status: item.status,
-                produto: produtosPorId[item.produtoId],
+                produto: mapaProdutos[item.produtoId],
               ),
     ];
   }
 
-  /// Substitui os itens vinculados a uma solicitação (`solicitacao_id`).
+  /// Substitui os itens vinculados a uma solicitação (`solicitacao_id`) em uma única transação.
   Future<List<SolicitacaoItem>> substituirPorSolicitacao(
     int solicitacaoIdLocal,
     List<SolicitacaoItem> itens,
   ) async {
-    await _dao.deletarPorSolicitacao(solicitacaoIdLocal);
-    final salvos = <SolicitacaoItem>[];
-    for (var i = 0; i < itens.length; i++) {
-      final item = itens[i];
-      final numeroItem = item.numeroItem > 0 ? item.numeroItem : i + 1;
-      final novo = SolicitacaoItem(
-        solicitacaoId: solicitacaoIdLocal,
-        idServidor: item.idServidor,
-        numeroItem: numeroItem,
-        produtoId: item.produtoId,
-        quantidade: item.quantidade,
-        observacao: item.observacao,
-        status: item.status,
-        produto: item.produto,
+    final db = await AppDatabase.instance.database;
+    return db.transaction((txn) async {
+      await txn.delete(
+        'solicitacao_item',
+        where: 'solicitacao_id = ?',
+        whereArgs: [solicitacaoIdLocal],
       );
-      final idItem = await _dao.inserir(novo);
-      salvos.add(
-        SolicitacaoItem(
-          idLocal: idItem,
+      final salvos = <SolicitacaoItem>[];
+      for (var i = 0; i < itens.length; i++) {
+        final item = itens[i];
+        final numeroItem = item.numeroItem > 0 ? item.numeroItem : i + 1;
+        final novo = SolicitacaoItem(
           solicitacaoId: solicitacaoIdLocal,
           idServidor: item.idServidor,
           numeroItem: numeroItem,
@@ -71,10 +68,25 @@ class SolicitacaoItemRepository {
           observacao: item.observacao,
           status: item.status,
           produto: item.produto,
-        ),
-      );
-    }
-    return salvos;
+        );
+        final mapa = Map<String, dynamic>.from(novo.toMap())..remove('id_local');
+        final idItem = await txn.insert('solicitacao_item', mapa);
+        salvos.add(
+          SolicitacaoItem(
+            idLocal: idItem,
+            solicitacaoId: solicitacaoIdLocal,
+            idServidor: item.idServidor,
+            numeroItem: numeroItem,
+            produtoId: item.produtoId,
+            quantidade: item.quantidade,
+            observacao: item.observacao,
+            status: item.status,
+            produto: item.produto,
+          ),
+        );
+      }
+      return salvos;
+    });
   }
 
   /// Cancela um item específico e retorna quantos itens ativos ainda restam na solicitação.

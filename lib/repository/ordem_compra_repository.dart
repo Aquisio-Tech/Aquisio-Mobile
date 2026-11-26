@@ -1,11 +1,18 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../data/app_database.dart';
 import '../data/auth_api_client.dart';
 import '../data/dao/ordem_compra_dao.dart';
+import '../data/dao/produto_dao.dart';
 import '../model/ordem_compra.dart';
+import '../model/ordem_compra_item.dart';
+import '../model/produto.dart';
 import 'ordem_compra_item_repository.dart';
 
 /// Repository da tabela `ordem_compra` (consulta, cache SQLite e autorização pelo gerente de compras).
 class OrdemCompraRepository {
   final OrdemCompraDAO _dao = OrdemCompraDAO();
+  final ProdutoDAO _produtoDao = ProdutoDAO();
   final OrdemCompraItemRepository _itemRepository = OrdemCompraItemRepository();
 
   /// Lista ordens de compra locais com seus respectivos itens.
@@ -36,10 +43,38 @@ class OrdemCompraRepository {
 
   /// Substitui a lista de ordens de compra no cache local.
   Future<void> salvarLista(List<OrdemCompra> ordens) async {
-    await limpar();
-    for (final ordem in ordens) {
-      await salvar(ordem);
-    }
+    final db = await AppDatabase.instance.database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      batch.delete('ordem_compra_item');
+      batch.delete('ordem_compra');
+      for (final ordem in ordens) {
+        batch.insert(
+          'ordem_compra',
+          ordem.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        for (final item in ordem.itens) {
+          batch.insert(
+            'ordem_compra_item',
+            OrdemCompraItem(
+              id: item.id,
+              ordemCompraId: ordem.id,
+              produtoId: item.produtoId,
+              quantidade: item.quantidade,
+              precoUnitario: item.precoUnitario,
+              condicaoPagamento: item.condicaoPagamento,
+              prazoEntrega: item.prazoEntrega,
+              subtotal: item.subtotal,
+              status: item.status,
+              produto: item.produto,
+            ).toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   /// Sincroniza as ordens de compra da API (`GET /api/ordens-compra?per_page=all`) com fallback no SQLite.
@@ -102,6 +137,7 @@ class OrdemCompraRepository {
             id: ordem.id,
             numero: ordem.numero,
             fornecedorNome: ordem.fornecedorNome,
+            compradorId: ordem.compradorId,
             compradorNome: ordem.compradorNome,
             dataEmissao: ordem.dataEmissao,
             valorTotal: ordem.valorTotal,
@@ -129,9 +165,16 @@ class OrdemCompraRepository {
   }
 
   Future<List<OrdemCompra>> _anexarItens(List<OrdemCompra> capas) async {
+    if (capas.isEmpty) return const [];
+    final produtos = await _produtoDao.pesquisar(apenasAtivos: false);
+    final Map<int, Produto> produtosPorId = {for (final p in produtos) p.id: p};
+
     final resultado = <OrdemCompra>[];
     for (final capa in capas) {
-      final itens = await _itemRepository.listarPorOrdem(capa.id);
+      final itens = await _itemRepository.listarPorOrdem(
+        capa.id,
+        produtosPorId: produtosPorId,
+      );
       resultado.add(_copiarComItens(capa, itens));
     }
     return resultado;
@@ -142,6 +185,7 @@ class OrdemCompraRepository {
       id: c.id,
       numero: c.numero,
       fornecedorNome: c.fornecedorNome,
+      compradorId: c.compradorId,
       compradorNome: c.compradorNome,
       dataEmissao: c.dataEmissao,
       valorTotal: c.valorTotal,

@@ -14,6 +14,10 @@ class AuthApiException implements Exception {
   final Map<String, List<String>> errors;
   final bool semConexao;
 
+  /// `true` quando o servidor foi alcançado mas demorou demais para responder
+  /// (lentidão do servidor, e não falta de internet).
+  final bool porTimeout;
+
   const AuthApiException({
     required this.message,
     this.statusCode,
@@ -21,6 +25,7 @@ class AuthApiException implements Exception {
     this.tentativasRestantes,
     this.errors = const {},
     this.semConexao = false,
+    this.porTimeout = false,
   });
 
   String? erroCampo(String campo) {
@@ -54,13 +59,20 @@ typedef HttpTransport = Future<ApiResponse> Function(
   Map<String, dynamic>? body,
 );
 
-/// Cliente HTTP de autenticação e contexto multi-tenant do AQUISIO.
+/// Cliente HTTP central do aplicativo para conversar com a API Laravel.
+///
+/// - Envia automaticamente a chave de acesso (`Authorization: Bearer ...`) e
+///   os cabeçalhos da empresa e do estabelecimento ativos (`X-Empresa-Id`,
+///   `X-Estabelecimento-Id`).
+/// - Reaproveita a mesma conexão HTTP para deixar as telas mais rápidas.
+/// - Se a API não responder na primeira URL local, tenta as URLs alternativas.
+/// - Dispara [aoExpirarSessao] automaticamente se o servidor responder HTTP 401.
 class AuthApiClient {
   AuthApiClient({
     List<String>? candidateBaseUrls,
     this._transport,
     this.timeout = const Duration(seconds: 150),
-    this.connectionTimeout = const Duration(seconds: 10),
+    this.connectionTimeout = const Duration(seconds: 4),
   }) : _candidateBaseUrls = candidateBaseUrls ?? ApiConfig.urlsCandidatas;
 
   final List<String> _candidateBaseUrls;
@@ -68,10 +80,22 @@ class AuthApiClient {
   final Duration timeout;
   final Duration connectionTimeout;
 
-  String? _activeBaseUrl;
+  /// Callback opcional acionado quando uma rota autenticada retorna HTTP 401.
+  static void Function(String mensagem)? aoExpirarSessao;
 
+  String? _activeBaseUrl;
+  HttpClient? _httpClient;
+
+  /// Endereço base atualmente ativo (ou a primeira URL candidata se ainda não conectou).
   String get activeBaseUrl => _activeBaseUrl ?? _candidateBaseUrls.first;
 
+  HttpClient _obterHttpClient() {
+    return _httpClient ??= HttpClient()
+      ..connectionTimeout = connectionTimeout
+      ..idleTimeout = const Duration(seconds: 15);
+  }
+
+  /// Envia uma requisição `POST` em JSON para a API (ex.: login, criação e ações).
   Future<Map<String, dynamic>> post(
     String path, {
     Map<String, dynamic>? body,
@@ -90,6 +114,7 @@ class AuthApiClient {
     return response.body;
   }
 
+  /// Envia uma requisição `PUT` em JSON para atualizar um recurso completo na API.
   Future<Map<String, dynamic>> put(
     String path, {
     Map<String, dynamic>? body,
@@ -108,6 +133,7 @@ class AuthApiClient {
     return response.body;
   }
 
+  /// Envia uma requisição `PATCH` em JSON para atualização parcial na API.
   Future<Map<String, dynamic>> patch(
     String path, {
     Map<String, dynamic>? body,
@@ -126,6 +152,7 @@ class AuthApiClient {
     return response.body;
   }
 
+  /// Envia uma requisição `DELETE` para remover ou cancelar um recurso na API.
   Future<Map<String, dynamic>> delete(
     String path, {
     String? token,
@@ -142,12 +169,15 @@ class AuthApiClient {
     return response.body;
   }
 
+  /// Envia uma requisição `GET` para consultar dados ou listagens da API.
   Future<Map<String, dynamic>> get(
     String path, {
     Map<String, String>? queryParameters,
     String? token,
     int? empresaId,
     int? estabelecimentoId,
+    Duration? connectionTimeoutOverride,
+    Duration? timeoutOverride,
   }) async {
     final response = await _request(
       'GET',
@@ -156,6 +186,8 @@ class AuthApiClient {
       token: token,
       empresaId: empresaId,
       estabelecimentoId: estabelecimentoId,
+      connectionTimeoutOverride: connectionTimeoutOverride,
+      timeoutOverride: timeoutOverride,
     );
     return response.body;
   }
@@ -168,6 +200,8 @@ class AuthApiClient {
     String? token,
     int? empresaId,
     int? estabelecimentoId,
+    Duration? connectionTimeoutOverride,
+    Duration? timeoutOverride,
   }) async {
     final cleanPath = path.startsWith('/') ? path : '/$path';
     final effectiveToken = token ?? TokenStorage.instance.token;
@@ -208,10 +242,21 @@ class AuthApiClient {
       try {
         final response = _transport != null
             ? await _transport(method, uri, headers, body)
-            : await _executarHttpNativo(method, uri, headers, body);
+            : await _executarHttpNativo(
+                method,
+                uri,
+                headers,
+                body,
+                connectionTimeoutOverride:
+                    connectionTimeoutOverride ??
+                    ((_activeBaseUrl == null && urls.length > 1)
+                        ? const Duration(seconds: 3)
+                        : null),
+                timeoutOverride: timeoutOverride,
+              );
 
         _activeBaseUrl = baseUrl;
-        _validarStatus(response);
+        _validarStatus(response, cleanPath);
         return response;
       } on AuthApiException {
         rethrow;
@@ -234,6 +279,7 @@ class AuthApiClient {
     throw AuthApiException(
       message: mensagemErro,
       semConexao: true,
+      porTimeout: urlComTimeout != null,
       errors: ultimoErroRede != null
           ? {'rede': [ultimoErroRede.toString()]}
           : const {},
@@ -244,45 +290,45 @@ class AuthApiClient {
     String method,
     Uri uri,
     Map<String, String> headers,
-    Map<String, dynamic>? body,
-  ) async {
-    final client = HttpClient()..connectionTimeout = connectionTimeout;
-    try {
-      final request = await client
-          .openUrl(method, uri)
-          .timeout(connectionTimeout);
-      headers.forEach(request.headers.set);
+    Map<String, dynamic>? body, {
+    Duration? connectionTimeoutOverride,
+    Duration? timeoutOverride,
+  }) async {
+    final client = _obterHttpClient();
+    final connTimeout = connectionTimeoutOverride ?? connectionTimeout;
+    final reqTimeout = timeoutOverride ?? timeout;
+    final request = await client
+        .openUrl(method, uri)
+        .timeout(connTimeout);
+    headers.forEach(request.headers.set);
 
-      if (body != null) {
-        final bytes = utf8.encode(jsonEncode(body));
-        request.contentLength = bytes.length;
-        request.add(bytes);
-      }
-
-      final response = await request.close().timeout(timeout);
-      final rawText = await response.transform(utf8.decoder).join().timeout(
-        timeout,
-      );
-
-      Map<String, dynamic> decoded = const {};
-      if (rawText.trim().isNotEmpty) {
-        try {
-          final jsonVal = jsonDecode(rawText);
-          if (jsonVal is Map<String, dynamic>) {
-            decoded = jsonVal;
-          }
-        } catch (_) {
-          decoded = {'message': rawText};
-        }
-      }
-
-      return ApiResponse(statusCode: response.statusCode, body: decoded);
-    } finally {
-      client.close(force: true);
+    if (body != null) {
+      final bytes = utf8.encode(jsonEncode(body));
+      request.contentLength = bytes.length;
+      request.add(bytes);
     }
+
+    final response = await request.close().timeout(reqTimeout);
+    final rawText = await response.transform(utf8.decoder).join().timeout(
+      reqTimeout,
+    );
+
+    Map<String, dynamic> decoded = const {};
+    if (rawText.trim().isNotEmpty) {
+      try {
+        final jsonVal = jsonDecode(rawText);
+        if (jsonVal is Map<String, dynamic>) {
+          decoded = jsonVal;
+        }
+      } catch (_) {
+        decoded = {'message': rawText};
+      }
+    }
+
+    return ApiResponse(statusCode: response.statusCode, body: decoded);
   }
 
-  void _validarStatus(ApiResponse response) {
+  void _validarStatus(ApiResponse response, String cleanPath) {
     final status = response.statusCode;
     if (status >= 200 && status < 300) {
       return;
@@ -306,16 +352,31 @@ class AuthApiClient {
       mensagem = errors.values.first.first;
     }
 
+    final ehRotaLogin = cleanPath == '/auth/login';
+    final String mensagemFinal;
     if (status == 401) {
-      mensagem ??= 'E-mail ou senha inválidos.';
+      final textoLower = (mensagem ?? '').trim().toLowerCase();
+      if (textoLower.isEmpty ||
+          textoLower == 'unauthenticated.' ||
+          textoLower == 'unauthenticated') {
+        mensagemFinal = ehRotaLogin
+            ? 'E-mail ou senha inválidos.'
+            : 'Sua sessão expirou. Faça login novamente.';
+      } else {
+        mensagemFinal = mensagem!;
+      }
+      if (!ehRotaLogin) {
+        aoExpirarSessao?.call(mensagemFinal);
+      }
     } else if (status == 423) {
-      mensagem ??=
+      mensagemFinal = mensagem ??
           'Acesso temporariamente bloqueado por excesso de tentativas. Tente novamente mais tarde.';
     } else if (status == 429) {
-      mensagem ??=
+      mensagemFinal = mensagem ??
           'Muitas tentativas seguidas. Aguarde um minuto antes de tentar novamente.';
     } else {
-      mensagem ??= 'Não foi possível concluir a operação (HTTP $status).';
+      mensagemFinal =
+          mensagem ?? 'Não foi possível concluir a operação (HTTP $status).';
     }
 
     final bloqueado = body['bloqueado'] == true || status == 423;
@@ -325,7 +386,7 @@ class AuthApiClient {
 
     throw AuthApiException(
       statusCode: status,
-      message: mensagem,
+      message: mensagemFinal,
       bloqueado: bloqueado,
       tentativasRestantes: tentativas,
       errors: errors,

@@ -7,8 +7,8 @@ import '../model/notificacao.dart';
 import '../model/ordem_compra.dart';
 import '../model/produto.dart';
 import '../model/solicitacao.dart';
-import '../telas/estabelecimento/tela_selecao_estabelecimento.dart';
-import '../telas/produtos/tela_busca_produtos.dart';
+import '../data/catalogo_produtos_padrao.dart';
+import '../data/opcao_estabelecimento.dart';
 import 'auth_repository.dart';
 import 'categoria_repository.dart';
 import 'fila_sincronizacao_repository.dart';
@@ -17,7 +17,11 @@ import 'ordem_compra_repository.dart';
 import 'produto_repository.dart';
 import 'solicitacao_repository.dart';
 
-/// Fachada operacional que delega cada entidade ao seu respectivo Repository por tabela.
+/// Ponto central de dados do aplicativo (comunicação com a API + banco local SQLite).
+///
+/// Em vez de as telas falarem direto com a rede ou com o banco, elas chamam
+/// este repositório, que decide se busca na API, salva no SQLite para uso sem
+/// internet ou coloca a operação na fila de envio (ordem de chegada / FIFO).
 class AquisioRepository {
   AquisioRepository({
     AuthApiClient? apiClient,
@@ -47,18 +51,28 @@ class AquisioRepository {
 
   bool get modoTesteOffline => _modoTesteOffline;
 
+  /// Verifica a alcançabilidade da API (`/sanctum/csrf-cookie`) com timeouts curtos.
+  ///
+  /// Respostas lentas (timeout) não marcam o aparelho como sem rede quando a API é alcançável.
   Future<bool> verificarConexaoApi() async {
     if (_modoTesteOffline) return true;
     try {
-      await _api.get('/sanctum/csrf-cookie');
+      await _api.get(
+        '/sanctum/csrf-cookie',
+        connectionTimeoutOverride: const Duration(seconds: 3),
+        timeoutOverride: const Duration(seconds: 6),
+      );
       return true;
     } on AuthApiException catch (e) {
+      // Servidor lento (timeout) não é falta de conexão: o aparelho alcança a API.
+      if (e.porTimeout) return true;
       return !e.semConexao;
     } catch (_) {
       return false;
     }
   }
 
+  /// Busca as categorias de produtos na API e atualiza o cache local no SQLite.
   Future<List<Categoria>> listarCategorias() {
     return _categoriaRepo.sincronizar(
       api: _api,
@@ -67,6 +81,7 @@ class AquisioRepository {
     );
   }
 
+  /// Busca os produtos na API (com filtro opcional por texto ou categoria) e salva no SQLite.
   Future<List<Produto>> listarProdutos({String? busca, int? categoriaId}) {
     return _produtoRepo.sincronizar(
       api: _api,
@@ -77,6 +92,7 @@ class AquisioRepository {
     );
   }
 
+  /// Sincroniza categorias e produtos em paralelo (`Future.wait`) e atualiza o cache local.
   Future<({List<Produto> produtos, List<Categoria> categorias})>
   sincronizarCatalogo() async {
     if (_modoTesteOffline) {
@@ -100,6 +116,7 @@ class AquisioRepository {
     return (produtos: produtos, categorias: categorias);
   }
 
+  /// Despacha primeiro a fila offline (FIFO) e depois sincroniza as solicitações do departamento.
   Future<List<Solicitacao>> listarSolicitacoes() async {
     if (_usarBancoLocal && !_modoTesteOffline) {
       try {
@@ -110,9 +127,11 @@ class AquisioRepository {
       api: _api,
       usarBancoLocal: _usarBancoLocal,
       modoTesteOffline: _modoTesteOffline,
+      departamentoId: TokenStorage.instance.sessao?.departamentoId,
     );
   }
 
+  /// Envia uma nova solicitação para a API (ou salva no SQLite e na fila offline se estiver sem rede).
   Future<Solicitacao> criarSolicitacao(
     Solicitacao solicitacao, {
     int? usuarioSolicitanteId,
@@ -125,6 +144,7 @@ class AquisioRepository {
     );
   }
 
+  /// Atualiza uma solicitação já existente na API (ou grava na fila offline para envio posterior).
   Future<Solicitacao> atualizarSolicitacao(
     int idServidor,
     Map<String, dynamic> payload, {
@@ -141,11 +161,12 @@ class AquisioRepository {
     );
   }
 
+  /// Autoriza uma solicitação já sincronizada (usado pelo gerente na Central de Autorizações).
   Future<Solicitacao> autorizarSolicitacao(
     Solicitacao solicitacao, {
     int? gerenteId,
   }) async {
-    final idServidor = solicitacao.idServidor ?? solicitacao.numero;
+    final idServidor = solicitacao.idServidor;
     if (idServidor == null) {
       throw const AuthApiException(
         message:
@@ -160,6 +181,7 @@ class AquisioRepository {
     }, rascunho: solicitacao);
   }
 
+  /// Cancela uma solicitação informando o motivo obrigatório (online ou na fila offline).
   Future<Solicitacao> cancelarSolicitacao(
     Solicitacao solicitacao, {
     required String motivo,
@@ -172,6 +194,7 @@ class AquisioRepository {
     );
   }
 
+  /// Busca as ordens de compra na API e atualiza o cache local no SQLite.
   Future<List<OrdemCompra>> listarOrdensCompra() {
     return _ordemRepo.sincronizar(
       api: _api,
@@ -180,6 +203,7 @@ class AquisioRepository {
     );
   }
 
+  /// Altera o status de uma ordem de compra (ex.: autorizar ou retirar autorização).
   Future<OrdemCompra> atualizarStatusOrdemCompra(
     OrdemCompra ordem, {
     required String novoStatus,
@@ -194,6 +218,7 @@ class AquisioRepository {
     );
   }
 
+  /// Busca as notificações do usuário na API e salva no SQLite para leitura offline.
   Future<List<Notificacao>> listarNotificacoes() {
     return _notificacaoRepo.sincronizar(
       api: _api,
@@ -202,6 +227,7 @@ class AquisioRepository {
     );
   }
 
+  /// Marca uma notificação como lida na API e no banco local.
   Future<void> marcarNotificacaoLida(int id) {
     return _notificacaoRepo.registrarLeitura(
       api: _api,
@@ -211,6 +237,7 @@ class AquisioRepository {
     );
   }
 
+  /// Marca todas as notificações do usuário como lidas na API e no SQLite.
   Future<void> marcarTodasNotificacoesLidas() {
     return _notificacaoRepo.registrarLeituraDeTodas(
       api: _api,
@@ -219,11 +246,13 @@ class AquisioRepository {
     );
   }
 
+  /// Conta quantas alterações feitas sem internet ainda aguardam envio na fila.
   Future<int> contarOperacoesPendentes() async {
     if (_modoTesteOffline || !_usarBancoLocal) return 0;
     return _filaRepo.contarPendentes();
   }
 
+  /// Envia para a API, na ordem em que foram criadas (FIFO), as ações feitas offline.
   Future<int> sincronizarFilaPendente() async {
     if (_modoTesteOffline || !_usarBancoLocal) return 0;
     return _filaRepo.sincronizarPendentes(
@@ -245,9 +274,10 @@ class AquisioRepository {
     } catch (_) {}
   }
 
+  /// Lista os estabelecimentos da empresa ativa para permitir a troca de unidade.
   Future<List<OpcaoEstabelecimento>> listarEstabelecimentos() async {
     if (_modoTesteOffline) {
-      return OpcaoEstabelecimento.padrao;
+      return const <OpcaoEstabelecimento>[];
     }
 
     try {

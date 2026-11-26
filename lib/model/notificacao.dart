@@ -4,6 +4,10 @@
 /// a partir do detalhe do aviso.
 class Notificacao {
   static final RegExp _padraoNumero = RegExp(r'#(\d+)');
+  static final RegExp _padraoCodigoDoc = RegExp(
+    r'(?:SOL|OC)(?:-\d{4}-|\d{4}|\s*)(\d+)',
+    caseSensitive: false,
+  );
 
   final int id;
   final String assunto;
@@ -21,6 +25,9 @@ class Notificacao {
   /// Identificador do documento vinculado, quando informado.
   final int? referenciaId;
 
+  /// Identificador do usuário destinatário da notificação, quando informado.
+  final int? destinatarioId;
+
   const Notificacao({
     required this.id,
     required this.assunto,
@@ -31,12 +38,16 @@ class Notificacao {
     this.dataLeitura,
     this.referenciaTipo,
     this.referenciaId,
+    this.destinatarioId,
   });
 
-  /// Extrai o número do documento mencionado no texto (ex.: `#24`) para auxiliar na navegação.
+  /// Extrai o número do documento mencionado no texto (ex.: `#24` ou `OC-2026-002`).
   int? get numeroDocumentoNoTexto {
     final match =
-        _padraoNumero.firstMatch(assunto) ?? _padraoNumero.firstMatch(mensagem);
+        _padraoNumero.firstMatch(assunto) ??
+        _padraoNumero.firstMatch(mensagem) ??
+        _padraoCodigoDoc.firstMatch(assunto) ??
+        _padraoCodigoDoc.firstMatch(mensagem);
     return match != null ? int.tryParse(match.group(1)!) : null;
   }
 
@@ -52,6 +63,7 @@ class Notificacao {
       'data_leitura': dataLeitura?.toIso8601String(),
       'referencia_tipo': referenciaTipo,
       'referencia_id': referenciaId,
+      'destinatario_id': destinatarioId,
     };
   }
 
@@ -81,6 +93,17 @@ class Notificacao {
       referenciaTipo: refTipo,
       referenciaId: map['referencia_id'] != null
           ? int.tryParse(map['referencia_id'].toString())
+          : null,
+      destinatarioId: (map['destinatario_id'] ??
+                  map['usuario_id'] ??
+                  map['user_id']) !=
+              null
+          ? int.tryParse(
+              (map['destinatario_id'] ??
+                      map['usuario_id'] ??
+                      map['user_id'])
+                  .toString(),
+            )
           : null,
     );
   }

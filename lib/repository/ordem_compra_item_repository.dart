@@ -1,6 +1,10 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../data/app_database.dart';
 import '../data/dao/ordem_compra_item_dao.dart';
 import '../data/dao/produto_dao.dart';
 import '../model/ordem_compra_item.dart';
+import '../model/produto.dart';
 
 /// Repository da tabela `ordem_compra_item` (itens da ordem de compra e cálculo de subtotal).
 class OrdemCompraItemRepository {
@@ -8,16 +12,20 @@ class OrdemCompraItemRepository {
   final ProdutoDAO _produtoDao = ProdutoDAO();
 
   /// Lista os itens de uma ordem de compra acoplando o `Produto` correspondente.
-  Future<List<OrdemCompraItem>> listarPorOrdem(int ordemCompraId) async {
+  Future<List<OrdemCompraItem>> listarPorOrdem(
+    int ordemCompraId, {
+    Map<int, Produto>? produtosPorId,
+  }) async {
     final itens = await _dao.listarPorOrdem(ordemCompraId);
     if (itens.isEmpty) return const [];
 
-    final produtos = await _produtoDao.pesquisar(apenasAtivos: false);
-    final produtosPorId = {for (final p in produtos) p.id: p};
+    final mapaProdutos =
+        produtosPorId ??
+        {for (final p in await _produtoDao.pesquisar(apenasAtivos: false)) p.id: p};
 
     return [
       for (final item in itens)
-        produtosPorId[item.produtoId] == null
+        mapaProdutos[item.produtoId] == null
             ? item
             : OrdemCompraItem(
                 id: item.id,
@@ -29,20 +37,27 @@ class OrdemCompraItemRepository {
                 prazoEntrega: item.prazoEntrega,
                 subtotal: item.subtotal,
                 status: item.status,
-                produto: produtosPorId[item.produtoId],
+                produto: mapaProdutos[item.produtoId],
               ),
     ];
   }
 
-  /// Substitui os itens pertencentes a uma ordem de compra.
+  /// Substitui os itens pertencentes a uma ordem de compra em lote.
   Future<void> substituirPorOrdem(
     int ordemCompraId,
     List<OrdemCompraItem> itens,
   ) async {
-    await _dao.deletarPorOrdem(ordemCompraId);
-    for (final item in itens) {
-      await _dao.salvarItem(
-        OrdemCompraItem(
+    final db = await AppDatabase.instance.database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'ordem_compra_item',
+        where: 'ordem_compra_id = ?',
+        whereArgs: [ordemCompraId],
+      );
+      if (itens.isEmpty) return;
+      final batch = txn.batch();
+      for (final item in itens) {
+        final novo = OrdemCompraItem(
           id: item.id,
           ordemCompraId: ordemCompraId,
           produtoId: item.produtoId,
@@ -53,9 +68,15 @@ class OrdemCompraItemRepository {
           subtotal: item.subtotal,
           status: item.status,
           produto: item.produto,
-        ),
-      );
-    }
+        );
+        batch.insert(
+          'ordem_compra_item',
+          novo.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   /// Calcula o valor total somando os subtotais dos itens da ordem.

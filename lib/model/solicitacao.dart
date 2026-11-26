@@ -1,3 +1,5 @@
+import '../data/codigo_padrao.dart';
+import 'sessao.dart';
 import 'solicitacao_item.dart';
 
 /// Capa da solicitação de produtos na tabela `solicitacao`.
@@ -10,7 +12,9 @@ class Solicitacao {
 
   /// Número oficial gerado pelo servidor após o envio (`null` enquanto aguarda sincronização).
   final int? numero;
+  final int? exercicio;
   final int departamentoId;
+  final int? solicitanteId;
   final String solicitanteNome;
   final String justificativa;
 
@@ -31,7 +35,9 @@ class Solicitacao {
     this.idLocal,
     this.idServidor,
     this.numero,
+    this.exercicio,
     required this.departamentoId,
+    this.solicitanteId,
     required this.solicitanteNome,
     required this.justificativa,
     this.status = 'aberto',
@@ -43,8 +49,29 @@ class Solicitacao {
     this.itens = const [],
   });
 
+  /// Código oficial formatado no padrão do servidor (ex.: `SOL20260001`),
+  /// ou `null` enquanto aguarda sincronização.
+  String? get codigoFormatado => numero != null
+      ? CodigoPadrao.documento(
+          'SOL',
+          numero!,
+          exercicio: exercicio,
+          dataReferencia: dataAbertura,
+        )
+      : null;
+
   /// Enquanto aberta, o solicitante pode editar justificativa e itens.
   bool get podeEditar => status == 'aberto';
+
+  /// Verifica se a solicitação pertence ao usuário autenticado em [sessao].
+  bool pertenceAoSolicitante(Sessao sessao) {
+    if (solicitanteId != null) {
+      return solicitanteId == sessao.usuarioId;
+    }
+    final nomeSol = solicitanteNome.trim().toLowerCase();
+    final nomeSessao = sessao.nome.trim().toLowerCase();
+    return nomeSol.isNotEmpty && nomeSol == nomeSessao;
+  }
 
   /// Indica se a solicitação aguarda envio ou falhou na última sincronização.
   bool get pendenteSincronizacao => situacaoEnvio != 'sincronizado';
@@ -62,6 +89,7 @@ class Solicitacao {
       'id_servidor': idServidor,
       'numero': numero,
       'departamento_id': departamentoId,
+      'solicitante_id': solicitanteId,
       'solicitante_nome': solicitanteNome,
       'justificativa': justificativa,
       'status': status,
@@ -114,6 +142,10 @@ class Solicitacao {
 
     final veioDaApi = map['id_local'] == null && map['id'] != null;
     final idServidorExtraido = map['id_servidor'] ?? (veioDaApi ? map['id'] : null);
+    final rawSolicitanteId =
+        map['solicitante_id'] ??
+        map['usuario_solicitante_id'] ??
+        (rawSolicitante is Map<String, dynamic> ? rawSolicitante['id'] : null);
 
     return Solicitacao(
       idLocal: map['id_local'] != null
@@ -125,7 +157,13 @@ class Solicitacao {
       numero: map['numero'] != null
           ? int.tryParse(map['numero'].toString())
           : null,
-      departamentoId: int.tryParse((rawDepartamentoId ?? 1).toString()) ?? 1,
+      exercicio: map['exercicio'] != null
+          ? int.tryParse(map['exercicio'].toString())
+          : null,
+      departamentoId: int.tryParse((rawDepartamentoId ?? 0).toString()) ?? 0,
+      solicitanteId: rawSolicitanteId != null
+          ? int.tryParse(rawSolicitanteId.toString())
+          : null,
       solicitanteNome: (map['solicitante_nome'] ??
               (rawSolicitante is Map<String, dynamic>
                   ? rawSolicitante['nome']

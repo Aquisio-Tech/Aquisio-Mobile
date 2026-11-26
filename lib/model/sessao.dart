@@ -2,7 +2,7 @@ import 'dart:convert';
 
 /// Usuário autenticado e contexto de trabalho ativo na tabela `sessao`.
 ///
-/// O token de acesso não fica nesta tabela: é mantido no armazenamento seguro do sistema.
+/// O token de acesso não fica nesta tabela: é mantido em arquivo privado do app (`TokenStorage`).
 class Sessao {
   final int usuarioId;
   final String nome;
@@ -54,12 +54,21 @@ class Sessao {
     final codigo = departamentoCodigo?.trim().toLowerCase();
     final nomeDepto = departamentoNome?.trim().toLowerCase();
     final ehCompras =
-        codigo == null ||
         codigo == 'compras' ||
         codigo == 'com' ||
-        nomeDepto == 'compras';
+        (nomeDepto != null && nomeDepto.contains('compras')) ||
+        (codigo == null && nomeDepto == null);
     return (temPermissao('ordens.authorize') || perfil == 'gerente') &&
         ehCompras;
+  }
+
+  /// Compradores, gerentes de compras, administradores e superadmin visualizam ordens de compra.
+  bool get visualizaOrdensCompra {
+    if (podeAutorizarOrdensCompra) return true;
+    if (perfil == 'comprador') return true;
+    final codigo = departamentoCodigo?.trim().toLowerCase();
+    final nomeDepto = departamentoNome?.trim().toLowerCase();
+    return codigo == 'compras' || codigo == 'com' || nomeDepto == 'compras';
   }
 
   /// Compradores, administradores e o setor de compras visualizam solicitações de todos os departamentos.

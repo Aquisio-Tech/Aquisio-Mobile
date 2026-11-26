@@ -1,15 +1,21 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../data/app_database.dart';
 import '../data/auth_api_client.dart';
+import '../data/dao/produto_dao.dart';
 import '../data/dao/solicitacao_dao.dart';
 import '../model/fila_sincronizacao.dart';
+import '../model/produto.dart';
 import '../model/solicitacao.dart';
 import '../model/solicitacao_item.dart';
-import '../telas/produtos/tela_busca_produtos.dart';
+import '../data/catalogo_produtos_padrao.dart';
 import 'fila_sincronizacao_repository.dart';
 import 'solicitacao_item_repository.dart';
 
 /// Repository da tabela `solicitacao` (criação/edição online e offline, autorização e cancelamento).
 class SolicitacaoRepository {
   final SolicitacaoDAO _dao = SolicitacaoDAO();
+  final ProdutoDAO _produtoDao = ProdutoDAO();
   final SolicitacaoItemRepository _itemRepository = SolicitacaoItemRepository();
   final FilaSincronizacaoRepository _filaRepository =
       FilaSincronizacaoRepository();
@@ -79,24 +85,34 @@ class SolicitacaoRepository {
 
   /// Atualiza o cache local de solicitações sincronizadas preservando rascunhos pendentes.
   Future<void> substituirSincronizadas(List<Solicitacao> servidor) async {
-    final pendentes = await _dao.listarPendentesEnvio();
-    final idsPendentes = {
-      for (final s in pendentes)
-        if (s.idServidor != null) s.idServidor!,
-    };
+    final db = await AppDatabase.instance.database;
+    await db.transaction((txn) async {
+      final pendentesRows = await txn.query(
+        'solicitacao',
+        columns: ['id_servidor'],
+        where: "situacao_envio != 'sincronizado' AND id_servidor IS NOT NULL",
+      );
+      final idsPendentes = {
+        for (final row in pendentesRows)
+          if (row['id_servidor'] is int) row['id_servidor'] as int,
+      };
 
-    await _dao.removerSincronizadas();
+      await txn.delete(
+        'solicitacao',
+        where: "situacao_envio = 'sincronizado'",
+      );
 
-    for (final item in servidor) {
-      final idSrv = item.idServidor ?? item.numero;
-      if (idSrv != null && idsPendentes.contains(idSrv)) {
-        continue;
-      }
-      await salvar(
-        Solicitacao(
+      final batchItens = txn.batch();
+      for (final item in servidor) {
+        final idSrv = item.idServidor;
+        if (idSrv != null && idsPendentes.contains(idSrv)) {
+          continue;
+        }
+        final solicitacao = Solicitacao(
           idServidor: idSrv,
           numero: item.numero,
           departamentoId: item.departamentoId,
+          solicitanteId: item.solicitanteId,
           solicitanteNome: item.solicitanteNome,
           justificativa: item.justificativa,
           status: item.status,
@@ -106,9 +122,68 @@ class SolicitacaoRepository {
           motivoCancelamento: item.motivoCancelamento,
           situacaoEnvio: 'sincronizado',
           itens: item.itens,
-        ),
-      );
+        );
+        final mapaCapa = Map<String, dynamic>.from(solicitacao.toMap())
+          ..remove('id_local');
+        final idLocal = await txn.insert(
+          'solicitacao',
+          mapaCapa,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        for (var i = 0; i < item.itens.length; i++) {
+          final it = item.itens[i];
+          final numeroItem = it.numeroItem > 0 ? it.numeroItem : i + 1;
+          final mapaItem = Map<String, dynamic>.from(
+            SolicitacaoItem(
+              solicitacaoId: idLocal,
+              idServidor: it.idServidor,
+              numeroItem: numeroItem,
+              produtoId: it.produtoId,
+              quantidade: it.quantidade,
+              observacao: it.observacao,
+              status: it.status,
+              produto: it.produto,
+            ).toMap(),
+          )..remove('id_local');
+          batchItens.insert('solicitacao_item', mapaItem);
+        }
+      }
+      await batchItens.commit(noResult: true);
+    });
+  }
+
+  /// Extrai até [limite] (padrão 5) IDs dos últimos produtos solicitados pelo [departamentoId].
+  static List<int> extrairIdsRecentesDoDepartamento(
+    List<Solicitacao> solicitacoes, {
+    int? departamentoId,
+    int limite = 5,
+  }) {
+    final doDepto = departamentoId == null
+        ? List<Solicitacao>.from(solicitacoes)
+        : solicitacoes
+              .where((s) => s.departamentoId == departamentoId)
+              .toList();
+
+    doDepto.sort((a, b) {
+      final porData = b.dataAbertura.compareTo(a.dataAbertura);
+      if (porData != 0) return porData;
+      final idA = a.numero ?? a.idServidor ?? a.idLocal ?? 0;
+      final idB = b.numero ?? b.idServidor ?? b.idLocal ?? 0;
+      return idB.compareTo(idA);
+    });
+
+    final ids = <int>[];
+    for (final sol in doDepto) {
+      if (sol.status == 'cancelado') continue;
+      for (final item in sol.itens) {
+        if (item.status == 'cancelado') continue;
+        if (!ids.contains(item.produtoId)) {
+          ids.add(item.produtoId);
+          if (ids.length >= limite) return ids;
+        }
+      }
     }
+    return ids;
   }
 
   /// Sincroniza a lista de solicitações da API (`GET /api/solicitacoes?per_page=all`) com fallback no SQLite.
@@ -116,6 +191,7 @@ class SolicitacaoRepository {
     required AuthApiClient api,
     required bool usarBancoLocal,
     required bool modoTesteOffline,
+    int? departamentoId,
   }) async {
     if (modoTesteOffline) return const [];
 
@@ -126,31 +202,34 @@ class SolicitacaoRepository {
       );
       final rawList = json['data'];
       final solicitacoes = <Solicitacao>[];
-      final idsRecentes = <int>[];
 
       if (rawList is List) {
         for (final item in rawList) {
           if (item is Map<String, dynamic>) {
-            final sol = Solicitacao.fromMap(item);
-            solicitacoes.add(sol);
-            for (final solItem in sol.itens) {
-              if (!idsRecentes.contains(solItem.produtoId)) {
-                idsRecentes.add(solItem.produtoId);
-              }
-            }
+            solicitacoes.add(Solicitacao.fromMap(item));
           }
         }
       }
 
-      if (idsRecentes.isNotEmpty) {
-        CatalogoProdutosPadrao.atualizarCache(
-          idsRecentes: idsRecentes.take(5).toList(),
-        );
-      }
+      CatalogoProdutosPadrao.atualizarCache(
+        idsRecentes: extrairIdsRecentesDoDepartamento(
+          solicitacoes,
+          departamentoId: departamentoId,
+          limite: 5,
+        ),
+      );
 
       if (usarBancoLocal) {
         await substituirSincronizadas(solicitacoes);
-        return await listar();
+        final locais = await listar();
+        CatalogoProdutosPadrao.atualizarCache(
+          idsRecentes: extrairIdsRecentesDoDepartamento(
+            locais,
+            departamentoId: departamentoId,
+            limite: 5,
+          ),
+        );
+        return locais;
       }
 
       solicitacoes.sort((a, b) {
@@ -161,7 +240,15 @@ class SolicitacaoRepository {
       return solicitacoes;
     } on AuthApiException catch (e) {
       if (e.semConexao && usarBancoLocal) {
-        return listar();
+        final locais = await listar();
+        CatalogoProdutosPadrao.atualizarCache(
+          idsRecentes: extrairIdsRecentesDoDepartamento(
+            locais,
+            departamentoId: departamentoId,
+            limite: 5,
+          ),
+        );
+        return locais;
       }
       rethrow;
     }
@@ -186,7 +273,15 @@ class SolicitacaoRepository {
         rascunho: solicitacao,
       );
       if (usarBancoLocal) {
-        return await salvar(mesclada);
+        final salva = await salvar(mesclada);
+        final idLocal = salva.idLocal ?? solicitacao.idLocal;
+        if (idLocal != null) {
+          await _filaRepository.removerPorEntidadeERegistro(
+            'solicitacao',
+            idLocal,
+          );
+        }
+        return salva;
       }
       return mesclada;
     } on AuthApiException catch (e) {
@@ -196,6 +291,7 @@ class SolicitacaoRepository {
         Solicitacao(
           idLocal: solicitacao.idLocal,
           departamentoId: solicitacao.departamentoId,
+          solicitanteId: solicitacao.solicitanteId,
           solicitanteNome: solicitacao.solicitanteNome,
           justificativa: solicitacao.justificativa,
           status: solicitacao.status,
@@ -236,7 +332,19 @@ class SolicitacaoRepository {
           motivoCancelamento: motivoCancelamento,
         );
         if (usarBancoLocal) {
-          return await salvar(mesclada);
+          final salva = await salvar(mesclada);
+          final idLocal = salva.idLocal ?? rascunho?.idLocal;
+          if (idLocal != null) {
+            await _filaRepository.removerPorEntidadeERegistro(
+              'solicitacao',
+              idLocal,
+            );
+          }
+          await _filaRepository.removerPorEntidadeERegistro(
+            'solicitacao',
+            idServidor,
+          );
+          return salva;
         }
         return mesclada;
       }
@@ -251,6 +359,7 @@ class SolicitacaoRepository {
         idServidor: rascunho.idServidor ?? idServidor,
         numero: rascunho.numero,
         departamentoId: rascunho.departamentoId,
+        solicitanteId: rascunho.solicitanteId,
         solicitanteNome: rascunho.solicitanteNome,
         justificativa: rascunho.justificativa,
         status: motivoCancelamento != null ? 'cancelado' : rascunho.status,
@@ -282,13 +391,14 @@ class SolicitacaoRepository {
     required Solicitacao solicitacao,
     required String motivo,
   }) async {
-    final idServidor = solicitacao.idServidor ?? solicitacao.numero;
+    final idServidor = solicitacao.idServidor;
     if (idServidor == null) {
       if (usarBancoLocal && solicitacao.idLocal != null) {
         await _itemRepository.cancelarTodosDaSolicitacao(solicitacao.idLocal!);
         final canceladaLocal = Solicitacao(
           idLocal: solicitacao.idLocal,
           departamentoId: solicitacao.departamentoId,
+          solicitanteId: solicitacao.solicitanteId,
           solicitanteNome: solicitacao.solicitanteNome,
           justificativa: solicitacao.justificativa,
           status: 'cancelado',
@@ -323,6 +433,7 @@ class SolicitacaoRepository {
       idServidor: confirmada.idServidor,
       numero: confirmada.numero,
       departamentoId: confirmada.departamentoId,
+      solicitanteId: confirmada.solicitanteId,
       solicitanteNome: confirmada.solicitanteNome,
       justificativa: confirmada.justificativa,
       status: 'cancelado',
@@ -349,6 +460,7 @@ class SolicitacaoRepository {
     await _dao.limpar();
   }
 
+  /// Extrai o objeto da solicitação de respostas variadas da API (`data`, `solicitacao` ou raiz).
   static Map<String, dynamic>? extrairMapaSolicitacao(
     Map<String, dynamic> json,
   ) {
@@ -364,6 +476,7 @@ class SolicitacaoRepository {
     return null;
   }
 
+  /// Mescla os dados confirmados pelo servidor com os produtos e justificativa do rascunho local.
   static Solicitacao mesclarSolicitacaoConfirmada({
     required Solicitacao confirmada,
     Solicitacao? rascunho,
@@ -397,10 +510,10 @@ class SolicitacaoRepository {
 
     return Solicitacao(
       idLocal: rascunho?.idLocal ?? confirmada.idLocal,
-      idServidor:
-          confirmada.idServidor ?? confirmada.numero ?? rascunho?.idServidor,
+      idServidor: confirmada.idServidor ?? rascunho?.idServidor,
       numero: confirmada.numero ?? rascunho?.numero,
       departamentoId: confirmada.departamentoId,
+      solicitanteId: confirmada.solicitanteId ?? rascunho?.solicitanteId,
       solicitanteNome: confirmada.solicitanteNome.isNotEmpty
           ? confirmada.solicitanteNome
           : (rascunho?.solicitanteNome ?? ''),
@@ -421,10 +534,16 @@ class SolicitacaoRepository {
   }
 
   Future<List<Solicitacao>> _anexarItens(List<Solicitacao> capas) async {
+    if (capas.isEmpty) return const [];
+    final produtos = await _produtoDao.pesquisar(apenasAtivos: false);
+    final produtosPorId = <int, Produto>{for (final p in produtos) p.id: p};
     final resultado = <Solicitacao>[];
     for (final capa in capas) {
       final itens = capa.idLocal != null
-          ? await _itemRepository.listarPorSolicitacao(capa.idLocal!)
+          ? await _itemRepository.listarPorSolicitacao(
+              capa.idLocal!,
+              produtosPorId: produtosPorId,
+            )
           : const <SolicitacaoItem>[];
       resultado.add(_copiarComItens(capa, itens));
     }
@@ -437,6 +556,7 @@ class SolicitacaoRepository {
       idServidor: s.idServidor,
       numero: s.numero,
       departamentoId: s.departamentoId,
+      solicitanteId: s.solicitanteId,
       solicitanteNome: s.solicitanteNome,
       justificativa: s.justificativa,
       status: s.status,
@@ -455,6 +575,7 @@ class SolicitacaoRepository {
       idServidor: s.idServidor,
       numero: s.numero,
       departamentoId: s.departamentoId,
+      solicitanteId: s.solicitanteId,
       solicitanteNome: s.solicitanteNome,
       justificativa: s.justificativa,
       status: s.status,

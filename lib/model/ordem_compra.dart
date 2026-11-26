@@ -1,4 +1,6 @@
+import '../data/codigo_padrao.dart';
 import 'ordem_compra_item.dart';
+import 'sessao.dart';
 
 /// Capa da ordem de compra na tabela `ordem_compra`, consultada e autorizada pela gerência de compras.
 ///
@@ -6,7 +8,9 @@ import 'ordem_compra_item.dart';
 class OrdemCompra {
   final int id;
   final int numero;
+  final int? exercicio;
   final String fornecedorNome;
+  final int? compradorId;
   final String compradorNome;
   final DateTime dataEmissao;
   final double valorTotal;
@@ -21,7 +25,9 @@ class OrdemCompra {
   const OrdemCompra({
     required this.id,
     required this.numero,
+    this.exercicio,
     required this.fornecedorNome,
+    this.compradorId,
     required this.compradorNome,
     required this.dataEmissao,
     required this.valorTotal,
@@ -29,6 +35,14 @@ class OrdemCompra {
     this.dataAutorizacao,
     this.itens = const [],
   });
+
+  /// Código oficial formatado no padrão do servidor (ex.: `OC20260001`).
+  String get codigoFormatado => CodigoPadrao.documento(
+        'OC',
+        numero,
+        exercicio: exercicio,
+        dataReferencia: dataEmissao,
+      );
 
   /// Indica se a ordem está aberta para autorização do gerente de compras.
   bool get podeAutorizar => status == 'aberto';
@@ -39,12 +53,23 @@ class OrdemCompra {
       status == 'autorizado' &&
       !itens.any((i) => i.status == 'parcial' || i.status == 'atendido');
 
+  /// Verifica se o usuário de [sessao] é o comprador responsável por esta ordem.
+  bool pertenceAoComprador(Sessao sessao) {
+    if (compradorId != null) {
+      return compradorId == sessao.usuarioId;
+    }
+    final nomeComp = compradorNome.trim().toLowerCase();
+    final nomeSessao = sessao.nome.trim().toLowerCase();
+    return nomeComp.isNotEmpty && nomeComp == nomeSessao;
+  }
+
   /// Converte para o formato da tabela `ordem_compra` no SQLite.
   Map<String, dynamic> toMap() {
     return {
       'id': id,
       'numero': numero,
       'fornecedor_nome': fornecedorNome,
+      'comprador_id': compradorId,
       'comprador_nome': compradorNome,
       'data_emissao': dataEmissao.toIso8601String(),
       'valor_total': valorTotal,
@@ -60,7 +85,11 @@ class OrdemCompra {
   }) {
     final ordemId = int.parse(map['id'].toString());
     final rawFornecedor = map['fornecedor'];
-    final rawComprador = map['comprador_responsavel'];
+    final rawComprador = map['comprador_responsavel'] ?? map['comprador'];
+    final rawCompradorId =
+        map['comprador_id'] ??
+        map['comprador_responsavel_id'] ??
+        (rawComprador is Map<String, dynamic> ? rawComprador['id'] : null);
     final rawCondicao = map['condicao_pagamento'];
 
     final condicaoCapa = rawCondicao is Map<String, dynamic>
@@ -83,12 +112,18 @@ class OrdemCompra {
     return OrdemCompra(
       id: ordemId,
       numero: int.parse(map['numero'].toString()),
+      exercicio: map['exercicio'] != null
+          ? int.tryParse(map['exercicio'].toString())
+          : null,
       fornecedorNome: (map['fornecedor_nome'] ??
               (rawFornecedor is Map<String, dynamic>
                   ? (rawFornecedor['nome_fantasia'] ??
                       rawFornecedor['razao_social'])
                   : ''))
           .toString(),
+      compradorId: rawCompradorId != null
+          ? int.tryParse(rawCompradorId.toString())
+          : null,
       compradorNome: (map['comprador_nome'] ??
               (rawComprador is Map<String, dynamic>
                   ? rawComprador['nome']

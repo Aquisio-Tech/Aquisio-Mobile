@@ -1,7 +1,7 @@
 import '../data/auth_api_client.dart';
 import '../data/dao/categoria_dao.dart';
 import '../model/categoria.dart';
-import '../telas/produtos/tela_busca_produtos.dart';
+import '../data/catalogo_produtos_padrao.dart';
 
 /// Repository da tabela `categoria` (sincronização da API e busca aninhada offline).
 class CategoriaRepository {

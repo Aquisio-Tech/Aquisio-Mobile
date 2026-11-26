@@ -100,7 +100,12 @@ class FilaSincronizacaoRepository {
       }
 
       if (item.operacao == 'atualizar' || item.operacao == 'cancelar') {
-        final idSrv = local?.idServidor ?? local?.numero ?? item.registroId;
+        final idSrv = local?.idServidor;
+        if (idSrv == null) {
+          throw const AuthApiException(
+            message: 'A solicitação ainda não foi enviada ao servidor.',
+          );
+        }
         final json = await api.put('/solicitacoes/$idSrv', body: item.dados);
         final data = SolicitacaoRepository.extrairMapaSolicitacao(json);
         if (data != null || local != null) {

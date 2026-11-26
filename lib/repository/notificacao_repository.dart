@@ -45,9 +45,42 @@ class NotificacaoRepository {
       final rawList = json['data'];
       final notificacoes = <Notificacao>[];
       if (rawList is List) {
+        // A API não envia a data real, então a data local de cada notificação
+        // é preservada entre sincronizações e a ordem da API é mantida.
+        final datasExistentes = <int, DateTime>{};
+        if (usarBancoLocal) {
+          try {
+            for (final existente in await listar()) {
+              datasExistentes[existente.id] = existente.data;
+            }
+          } catch (_) {}
+        }
+        final agora = DateTime.now();
+        var posicao = 0;
         for (final item in rawList) {
           if (item is Map<String, dynamic>) {
-            notificacoes.add(Notificacao.fromMap(item));
+            final recebida = Notificacao.fromMap(item);
+            final temDataReal =
+                item['data'] != null || item['criado_em'] != null;
+            notificacoes.add(
+              temDataReal
+                  ? recebida
+                  : Notificacao(
+                      id: recebida.id,
+                      assunto: recebida.assunto,
+                      mensagem: recebida.mensagem,
+                      categoria: recebida.categoria,
+                      lida: recebida.lida,
+                      data:
+                          datasExistentes[recebida.id] ??
+                          agora.subtract(Duration(seconds: posicao)),
+                      dataLeitura: recebida.dataLeitura,
+                      referenciaTipo: recebida.referenciaTipo,
+                      referenciaId: recebida.referenciaId,
+                      destinatarioId: recebida.destinatarioId,
+                    ),
+            );
+            posicao++;
           }
         }
       }

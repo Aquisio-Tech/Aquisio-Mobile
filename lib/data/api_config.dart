@@ -1,43 +1,31 @@
-import 'dart:io';
-
 /// Configuração de endereço base da API do AQUISIO / SCOPI.
 ///
-/// Pode ser sobrescrita em tempo de execução via:
-/// `flutter run --dart-define=API_URL=http://192.168.0.10:8090/api`
+/// Por padrão aponta para o ambiente de produção (`https://aquisio.com.br/api`).
+/// Pode ser sobrescrita em tempo de execução para testes locais via:
+/// `flutter run --dart-define=API_URL=http://10.0.2.2:8090/api`
 class ApiConfig {
   ApiConfig._();
 
   static const String _urlDefinida = String.fromEnvironment('API_URL');
+  static const String _urlPadrao = 'https://aquisio.com.br/api';
 
-  /// Endereço principal configurado para a plataforma atual.
+  /// Endereço principal configurado para a API.
   static String get baseUrl {
     if (_urlDefinida.trim().isNotEmpty) {
       return _normalizar(_urlDefinida);
     }
-    if (Platform.isAndroid) {
-      return 'http://10.0.2.2:8090/api';
-    }
-    return 'http://localhost:8090/api';
+    return _urlPadrao;
   }
 
-  /// Lista de URLs candidatas para tentativa automática em ambiente local.
+  /// Lista de URLs candidatas utilizadas pelo cliente HTTP.
   static List<String> get urlsCandidatas {
     if (_urlDefinida.trim().isNotEmpty) {
       return [_normalizar(_urlDefinida)];
     }
-    if (Platform.isAndroid) {
-      return const [
-        'http://10.0.2.2:8090/api',
-        'http://127.0.0.1:8090/api',
-        'http://localhost:8090/api',
-      ];
-    }
-    return const [
-      'http://127.0.0.1:8090/api',
-      'http://localhost:8090/api',
-    ];
+    return const [_urlPadrao];
   }
 
+  /// Remove barras finais excedentes para evitar `//` ao concatenar rotas.
   static String _normalizar(String url) {
     var limpa = url.trim();
     while (limpa.endsWith('/')) {
