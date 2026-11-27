@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "419731654511",
+    "project_id": "aquisio-tech",
+    "storage_bucket": "aquisio-tech.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:419731654511:android:2676cf5dc59fcb6bf1ca9a",
+        "android_client_info": {
+          "package_name": "br.com.aquisio.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcrNgHhZZXau6qAvK8v1_SJ5qP8yufRC4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:419731654511:android:2676cf5dc59fcb6bf1ca9a",
+        "android_client_info": {
+          "package_name": "com.aquisio.aquisio_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcrNgHhZZXau6qAvK8v1_SJ5qP8yufRC4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

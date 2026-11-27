@@ -1,12 +1,28 @@
 import 'package:flutter/material.dart';
 
+import 'data/notificacao_sistema_service.dart';
+import 'telas/estabelecimento/tela_selecao_estabelecimento.dart';
 import 'telas/login/tela_login.dart';
 import 'telas/tema/tema.dart';
 
-void main() => runApp(const AquisioApp());
+/// Ponto de entrada do AQUISIO Mobile.
+///
+/// Inicializa o binding do Flutter, prepara o serviço de notificações push
+/// (Firebase FCM no tópico padrão `aquisio-default`) em segundo plano e sobe
+/// a árvore principal [AquisioApp].
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  NotificacaoSistemaService.instance.inicializarFirebasePadrao().ignore();
+  runApp(const AquisioApp());
+}
 
+/// Widget raiz da aplicação com o tema institucional [temaAquisio] e
+/// redirecionamento inicial para [TelaLogin] (ou restauração de sessão salva).
 class AquisioApp extends StatelessWidget {
-  const AquisioApp({super.key});
+  const AquisioApp({super.key, this.estabelecimentosDisponiveis = const []});
+
+  /// Unidades pré-carregadas (usado apenas em testes); no app real vêm da API.
+  final List<OpcaoEstabelecimento> estabelecimentosDisponiveis;
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +30,7 @@ class AquisioApp extends StatelessWidget {
       title: 'AQUISIO',
       debugShowCheckedModeBanner: false,
       theme: temaAquisio(),
-      home: const TelaLogin(),
+      home: TelaLogin(estabelecimentosDisponiveis: estabelecimentosDisponiveis),
     );
   }
 }
