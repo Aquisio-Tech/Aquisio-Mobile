@@ -19,7 +19,10 @@ class MarcaAquisio extends StatelessWidget {
         SvgPicture.asset(
           'assets/icones/iconeLogo.svg',
           height: alturaLogo,
-          colorFilter: const ColorFilter.mode(CoresAquisio.primaria, BlendMode.srcIn),
+          colorFilter: const ColorFilter.mode(
+            CoresAquisio.primaria,
+            BlendMode.srcIn,
+          ),
           excludeFromSemantics: true,
         ),
         SizedBox(width: alturaLogo * 0.28),

@@ -7,6 +7,7 @@ import '../../model/ordem_compra_item.dart';
 import '../../model/sessao.dart';
 import '../../repository/aquisio_repository.dart';
 import '../tema/cores.dart';
+import '../widgets/bloco_colapsavel.dart';
 import '../widgets/fundo_quadriculado.dart';
 import 'componentes_autorizacao.dart';
 
@@ -151,8 +152,8 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
       SnackBar(
         content: Text(
           novoStatus == 'autorizado'
-              ? 'Ordem de Compra OC #${atualizada.numero} autorizada com sucesso.'
-              : 'Autorização da OC #${atualizada.numero} retirada.',
+              ? 'Ordem de Compra ${atualizada.codigoFormatado} autorizada com sucesso.'
+              : 'Autorização da ${atualizada.codigoFormatado} retirada.',
         ),
         backgroundColor: novoStatus == 'autorizado'
             ? CoresAquisio.sucesso
@@ -190,7 +191,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'OC #${oc.numero}',
+                oc.codigoFormatado,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'Montserrat',
@@ -242,35 +243,13 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
   }
 
   Widget _cartaoDadosOrdem(OrdemCompra oc) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: CoresAquisio.superficie,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CoresAquisio.borda),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x080F172A),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
+    return BlocoColapsavel(
+      headerKey: const Key('cabecalho_dados_ordem_compra'),
+      titulo: 'Dados da Ordem de Compra',
+      paddingConteudo: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Dados da Ordem de Compra',
-            style: TextStyle(
-              fontFamily: 'Montserrat',
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-              color: CoresAquisio.texto,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: CoresAquisio.borda),
-          const SizedBox(height: 12),
           _linhaInformacao('Fornecedor', oc.fornecedorNome),
           const SizedBox(height: 8),
           _linhaInformacao('Comprador', oc.compradorNome),
@@ -353,63 +332,13 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
   }
 
   Widget _cartaoItensOrdem(OrdemCompra oc) {
-    return Container(
-      decoration: BoxDecoration(
-        color: CoresAquisio.superficie,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CoresAquisio.borda),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x080F172A),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
+    return BlocoColapsavel(
+      headerKey: const Key('cabecalho_itens_ordem_compra'),
+      titulo: 'Itens da Ordem de Compra',
+      rotuloBadge: '${oc.itens.length} item(ns)',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Itens da Ordem de Compra',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'Montserrat',
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: CoresAquisio.texto,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: CoresAquisio.primariaClara,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: CoresAquisio.infoBorda),
-                  ),
-                  child: Text(
-                    '${oc.itens.length} item(ns)',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: CoresAquisio.primaria,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: CoresAquisio.borda),
           if (oc.itens.isEmpty)
             const Padding(
               padding: EdgeInsets.all(16),
@@ -432,8 +361,8 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
     final prod = item.produto;
     final nome = prod != null
         ? '${prod.codigo} — ${prod.nome}'
-        : 'Produto #${item.produtoId}';
-    final sigla = prod?.unidadeSigla ?? 'UN';
+        : 'Produto não encontrado no catálogo';
+    final sigla = prod?.unidadeSigla ?? '';
 
     return Padding(
       padding: const EdgeInsets.all(14),
@@ -448,7 +377,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
               border: Border.all(color: CoresAquisio.borda),
             ),
             child: Text(
-              '#${indice + 1}',
+              '${indice + 1}',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,

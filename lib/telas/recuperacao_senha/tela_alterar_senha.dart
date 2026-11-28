@@ -7,7 +7,10 @@ import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/requisitos_senha.dart';
 
-/// Troca de senha da conta corporativa a partir do perfil autenticado.
+/// Tela de alteração de senha da conta corporativa a partir do perfil autenticado.
+///
+/// Valida requisitos mínimos de segurança ([RequisitosSenha]), impede reutilização
+/// da senha atual e envia a troca para `POST /api/auth/alterar-senha`.
 class TelaAlterarSenha extends StatefulWidget {
   const TelaAlterarSenha({super.key});
 
@@ -141,7 +144,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
           'Trocar Senha',
           style: TextStyle(
             fontFamily: 'Montserrat',
-            fontSize: 17,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
             color: CoresAquisio.texto,
           ),
@@ -165,7 +168,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
                   ),
                   decoration: BoxDecoration(
                     color: CoresAquisio.superficie,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: CoresAquisio.borda),
                     boxShadow: const [
                       BoxShadow(

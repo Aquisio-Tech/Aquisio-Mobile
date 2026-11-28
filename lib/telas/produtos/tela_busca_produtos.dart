@@ -2,174 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../data/auth_api_client.dart';
+import '../../data/catalogo_produtos_padrao.dart';
 import '../../model/categoria.dart';
 import '../../model/produto.dart';
 import '../../repository/aquisio_repository.dart';
 import '../tema/cores.dart';
+import '../widgets/bloco_colapsavel.dart';
 import '../widgets/fundo_quadriculado.dart';
 
-/// Catálogo de categorias e produtos armazenado localmente (atualizado pela API
-/// em `localhost:8090/api` e com fallback offline para consulta sem internet).
-class CatalogoProdutosPadrao {
-  const CatalogoProdutosPadrao._();
-
-  static List<Categoria>? _categoriasSincronizadas;
-  static List<Produto>? _produtosSincronizados;
-  static List<int>? _idsRecentesSincronizados;
-
-  /// Categorias sincronizadas com a API (ou padrão offline).
-  static List<Categoria> get categoriasAtuais =>
-      _categoriasSincronizadas ?? categorias;
-
-  /// Produtos sincronizados com a API (ou padrão offline).
-  static List<Produto> get produtosAtuais =>
-      _produtosSincronizados ?? produtos;
-
-  /// IDs dos produtos solicitados recentemente pelo departamento.
-  static List<int> get idsRecentesAtuais =>
-      _idsRecentesSincronizados ??
-      (_produtosSincronizados != null
-          ? _produtosSincronizados!
-                .where((p) => p.status)
-                .take(3)
-                .map((p) => p.id)
-                .toList()
-          : idsRecentesPadrao);
-
-  /// Atualiza o cache local com os registros vindos da API.
-  static void atualizarCache({
-    List<Produto>? produtos,
-    List<Categoria>? categorias,
-    List<int>? idsRecentes,
-  }) {
-    if (produtos != null) {
-      _produtosSincronizados = List<Produto>.unmodifiable(produtos);
-    }
-    if (categorias != null) {
-      _categoriasSincronizadas = List<Categoria>.unmodifiable(categorias);
-    }
-    if (idsRecentes != null) {
-      _idsRecentesSincronizados = List<int>.unmodifiable(idsRecentes);
-    }
-  }
-
-  /// Restaura o catálogo para o estado inicial.
-  static void limparCache() {
-    _produtosSincronizados = null;
-    _categoriasSincronizadas = null;
-    _idsRecentesSincronizados = null;
-  }
-
-  /// Lista de categorias ativas do catálogo local padrão (fallback offline).
-  static const List<Categoria> categorias = [
-    Categoria(id: 1, nome: 'Informática e Periféricos'),
-    Categoria(id: 2, nome: 'Material de Expediente'),
-    Categoria(id: 3, nome: 'Insumos de Impressão'),
-    Categoria(id: 4, nome: 'Segurança e EPI'),
-    Categoria(id: 5, nome: 'Copa e Limpeza'),
-  ];
-
-  /// Catálogo local padrão de produtos (fallback offline e testes).
-  static const List<Produto> produtos = [
-    Produto(
-      id: 101,
-      codigo: 'P-0001',
-      nome: 'Cabo de Rede UTP Cat6 Patch Cord 2,5m',
-      descricao: 'Cabo certificado RJ45 para estações de trabalho e switches',
-      categoriaId: 1,
-      unidadeSigla: 'UN',
-      status: true,
-      categoria: Categoria(id: 1, nome: 'Informática e Periféricos'),
-    ),
-    Produto(
-      id: 102,
-      codigo: 'P-0002',
-      nome: 'Teclado USB ABNT2 Corporativo Preto',
-      descricao: 'Teclado padrão ABNT2 resistente a respingos com cabo de 1,8m',
-      categoriaId: 1,
-      unidadeSigla: 'UN',
-      status: true,
-      categoria: Categoria(id: 1, nome: 'Informática e Periféricos'),
-    ),
-    Produto(
-      id: 103,
-      codigo: 'P-0003',
-      nome: 'Papel Sulfite A4 Alcalino 75g (Caixa c/ 10 resmas)',
-      descricao: 'Caixa fechada com 5.000 folhas para impressoras a laser',
-      categoriaId: 2,
-      unidadeSigla: 'CX',
-      status: true,
-      categoria: Categoria(id: 2, nome: 'Material de Expediente'),
-    ),
-    Produto(
-      id: 104,
-      codigo: 'P-0004',
-      nome: 'Rolo de Etiqueta Térmica Adesiva 100x150mm',
-      descricao: 'Etiqueta BOPP para expedição logística e identificação de lotes',
-      categoriaId: 2,
-      unidadeSigla: 'RL',
-      status: true,
-      categoria: Categoria(id: 2, nome: 'Material de Expediente'),
-    ),
-    Produto(
-      id: 105,
-      codigo: 'P-0005',
-      nome: 'Toner Preto Compatível Laser Corporativo Alto Rendimento',
-      descricao: 'Rendimento estimado de 10.000 páginas com cobertura de 5%',
-      categoriaId: 3,
-      unidadeSigla: 'UN',
-      status: true,
-      categoria: Categoria(id: 3, nome: 'Insumos de Impressão'),
-    ),
-    Produto(
-      id: 106,
-      codigo: 'P-0006',
-      nome: 'Luva de Segurança Nitrílica Antiderrapante Tamanho G',
-      descricao: 'Proteção mecânica e química para manuseio no almoxarifado',
-      categoriaId: 4,
-      unidadeSigla: 'PAR',
-      status: true,
-      categoria: Categoria(id: 4, nome: 'Segurança e EPI'),
-    ),
-    Produto(
-      id: 107,
-      codigo: 'P-0007',
-      nome: 'Óculos de Proteção Incolor Antirrisco CA Aprovado',
-      descricao: 'Lente em policarbonato com proteção lateral integrada',
-      categoriaId: 4,
-      unidadeSigla: 'UN',
-      status: true,
-      categoria: Categoria(id: 4, nome: 'Segurança e EPI'),
-    ),
-    Produto(
-      id: 108,
-      codigo: 'P-0008',
-      nome: 'Formulário Contínuo Matricial 80 Colunas 2 Vias',
-      descricao: 'Item descontinuado no catálogo de compras',
-      categoriaId: 2,
-      unidadeSigla: 'CX',
-      status: false,
-      categoria: Categoria(id: 2, nome: 'Material de Expediente'),
-    ),
-  ];
-
-  /// Identificadores dos produtos solicitados recentemente pelo departamento.
-  static const List<int> idsRecentesPadrao = [103, 105, 101];
-
-  /// Busca um produto pelo ID no catálogo sincronizado ou local (incluindo inativos).
-  static Produto? buscarPorId(int id) {
-    final sincronizados = _produtosSincronizados;
-    if (sincronizados != null) {
-      for (final produto in sincronizados) {
-        if (produto.id == id) return produto;
-      }
-    }
-    for (final produto in produtos) {
-      if (produto.id == id) return produto;
-    }
-    return null;
-  }
-}
+export '../../data/catalogo_produtos_padrao.dart';
 
 /// Tela e componente de busca de produtos com busca aninhada por categoria.
 ///
@@ -328,7 +169,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     }).toList();
   }
 
-  /// Produtos solicitados recentemente (exibidos antes de digitar ou filtrar).
+  /// Últimos 5 produtos solicitados pelo departamento (exibidos antes de digitar ou filtrar).
   List<Produto> get _produtosRecentes {
     final mapa = {
       for (final p in _catalogoProdutos)
@@ -337,7 +178,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     return [
       for (final id in _idsRecentes)
         if (mapa.containsKey(id)) mapa[id]!,
-    ];
+    ].take(5).toList();
   }
 
   /// Categorias ativas filtradas pelo termo digitado no nível aninhado.
@@ -459,8 +300,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
             }
           },
           icon: const Icon(
-            Icons.arrow_back,
-            size: 20,
+            Icons.arrow_back_rounded,
             color: CoresAquisio.texto,
           ),
         ),
@@ -479,7 +319,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'Montserrat',
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: CoresAquisio.texto,
                 ),
@@ -580,7 +420,10 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
             _secaoRecentes(recentes),
             const SizedBox(height: 14),
           ],
-          _painelResultadosProdutos(filtrados),
+          _painelResultadosProdutos(
+            filtrados,
+            colapsavel: !possuiFiltroAtivo && recentes.isNotEmpty,
+          ),
         ],
       ),
     );
@@ -614,14 +457,6 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: CoresAquisio.texto,
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Consulta por código, nome, descrição e busca aninhada por categoria.',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: CoresAquisio.textoSuave,
                   ),
                 ),
               ],
@@ -671,30 +506,36 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                 InkWell(
                   key: const Key('botao_limpar_filtros_produto'),
                   onTap: _limparFiltros,
-                  borderRadius: BorderRadius.circular(4),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
+                  borderRadius: BorderRadius.circular(8),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 44,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _iconeSvg(
-                          'iconeApagar.svg',
-                          tamanho: 13,
-                          cor: CoresAquisio.primaria,
-                        ),
-                        const SizedBox(width: 4),
-                        const Text(
-                          'Limpar filtros',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: CoresAquisio.primaria,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _iconeSvg(
+                            'iconeApagar.svg',
+                            tamanho: 14,
+                            cor: CoresAquisio.primaria,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Limpar filtros',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: CoresAquisio.primaria,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -751,8 +592,10 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
             key: const Key('botao_abrir_busca_categoria'),
             onTap: _abrirBuscaAninhadaCategoria,
             borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: CoresAquisio.superficieCampo,
                 borderRadius: BorderRadius.circular(12),
@@ -788,16 +631,14 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                     ),
                   ),
                   if (_categoriaSelecionada != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: InkWell(
-                        onTap: () =>
-                            setState(() => _categoriaSelecionada = null),
-                        child: const Icon(
-                          Icons.close,
-                          size: 16,
-                          color: CoresAquisio.textoSuave,
-                        ),
+                    IconButton(
+                      tooltip: 'Remover categoria',
+                      onPressed: () =>
+                          setState(() => _categoriaSelecionada = null),
+                      icon: const Icon(
+                        Icons.close,
+                        size: 18,
+                        color: CoresAquisio.textoSuave,
                       ),
                     ),
                   Container(
@@ -807,7 +648,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                     ),
                     decoration: BoxDecoration(
                       color: CoresAquisio.superficieCampo,
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: CoresAquisio.borda),
                     ),
                     child: Row(
@@ -833,6 +674,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                 ],
               ),
             ),
+            ),
           ),
         ],
       ),
@@ -840,42 +682,61 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
   }
 
   Widget _secaoRecentes(List<Produto> recentes) {
-    return Container(
-      decoration: BoxDecoration(
-        color: CoresAquisio.superficie,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CoresAquisio.borda),
-        boxShadow: _sombraPainel,
-      ),
+    final limitados = recentes.take(5).toList();
+    return BlocoColapsavel(
+      headerKey: const Key('cabecalho_produtos_recentes'),
+      titulo: 'Solicitados Recentemente',
+      rotuloBadge: '${limitados.length}/5',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            decoration: const BoxDecoration(
-              color: CoresAquisio.superficieCampo,
-              border: Border(bottom: BorderSide(color: CoresAquisio.borda)),
-            ),
-            child: const Text(
-              'Solicitados Recentemente',
-              style: TextStyle(
-                fontFamily: 'Montserrat',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: CoresAquisio.textoSecundario,
-              ),
-            ),
-          ),
-          for (var i = 0; i < recentes.length; i++) ...[
+          for (var i = 0; i < limitados.length; i++) ...[
             if (i > 0) const Divider(height: 1, color: CoresAquisio.borda),
-            _linhaProduto(recentes[i], destaqueRecente: true),
+            _linhaProduto(limitados[i], destaqueRecente: true),
           ],
         ],
       ),
     );
   }
 
-  Widget _painelResultadosProdutos(List<Produto> produtos) {
+  Widget _painelResultadosProdutos(
+    List<Produto> produtos, {
+    bool colapsavel = false,
+  }) {
+    final conteudo = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (produtos.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(
+              child: Text(
+                'Nenhum registro encontrado para os filtros informados.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: CoresAquisio.textoSuave,
+                ),
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < produtos.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: CoresAquisio.borda),
+            _linhaProduto(produtos[i]),
+          ],
+      ],
+    );
+
+    if (colapsavel) {
+      return BlocoColapsavel(
+        headerKey: const Key('cabecalho_produtos_catalogo'),
+        titulo: 'Produtos Ativos no Catálogo',
+        rotuloBadge: '${produtos.length} registro(s)',
+        child: conteudo,
+      );
+    }
+
     return Container(
       decoration: BoxDecoration(
         color: CoresAquisio.superficie,
@@ -895,15 +756,19 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Produtos Ativos no Catálogo',
-                  style: TextStyle(
-                    fontFamily: 'Montserrat',
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: CoresAquisio.textoSecundario,
+                const Expanded(
+                  child: Text(
+                    'Produtos Ativos no Catálogo',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Montserrat',
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: CoresAquisio.textoSecundario,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
                   '${produtos.length} registro(s)',
                   style: const TextStyle(
@@ -915,25 +780,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
               ],
             ),
           ),
-          if (produtos.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(
-                child: Text(
-                  'Nenhum registro encontrado para os filtros informados.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: CoresAquisio.textoSuave,
-                  ),
-                ),
-              ),
-            )
-          else
-            for (var i = 0; i < produtos.length; i++) ...[
-              if (i > 0) const Divider(height: 1, color: CoresAquisio.borda),
-              _linhaProduto(produtos[i]),
-            ],
+          conteudo,
         ],
       ),
     );
@@ -981,7 +828,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                           border: Border.all(color: CoresAquisio.borda),
                         ),
                         child: Text(
-                          produto.unidadeSigla ?? 'UN',
+                          produto.unidadeSigla ?? '—',
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -1206,41 +1053,44 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                   InkWell(
                     key: Key('categoria_item_${categorias[i].id}'),
                     onTap: () => _selecionarCategoria(categorias[i]),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          Text(
-                            'CAT-${categorias[i].id.toString().padLeft(2, '0')}',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: CoresAquisio.primaria,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              categorias[i].nome,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              'CAT-${categorias[i].id.toString().padLeft(2, '0')}',
                               style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: CoresAquisio.texto,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: CoresAquisio.primaria,
                               ),
                             ),
-                          ),
-                          const Text(
-                            'Selecionar',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: CoresAquisio.primaria,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                categorias[i].nome,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: CoresAquisio.texto,
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                            const Text(
+                              'Selecionar',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: CoresAquisio.primaria,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

@@ -10,9 +10,13 @@ class FundoQuadriculado extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _GradePainter(),
-      child: SizedBox.expand(child: child),
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _GradePainter(),
+        isComplex: true,
+        willChange: false,
+        child: SizedBox.expand(child: child),
+      ),
     );
   }
 }

@@ -15,8 +15,9 @@ import '../widgets/marca_aquisio.dart';
 class TelaLogin extends StatefulWidget {
   const TelaLogin({
     super.key,
-    this.estabelecimentosDisponiveis = OpcaoEstabelecimento.padrao,
+    this.estabelecimentosDisponiveis = const [],
     this.authRepository,
+    this.mensagemInicial,
   });
 
   /// Unidades vinculadas ao usuário para seleção após o login quando houver mais de uma.
@@ -24,6 +25,9 @@ class TelaLogin extends StatefulWidget {
 
   /// Repositório de autenticação (permite injeção em testes automatizados).
   final AuthRepository? authRepository;
+
+  /// Mensagem informativa exibida ao redirecionar por sessão expirada.
+  final String? mensagemInicial;
 
   @override
   State<TelaLogin> createState() => _TelaLoginState();
@@ -62,7 +66,8 @@ class _TelaLoginState extends State<TelaLogin> {
   @override
   void initState() {
     super.initState();
-    if (widget.authRepository == null) {
+    _mensagemAlerta = widget.mensagemInicial;
+    if (widget.authRepository == null && widget.mensagemInicial == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _tentarRestaurarSessaoSalva();
       });
@@ -162,11 +167,9 @@ class _TelaLoginState extends State<TelaLogin> {
         departamentoId: sessaoBase.departamentoId,
         departamentoNome: sessaoBase.departamentoNome,
         departamentoCodigo: sessaoBase.departamentoCodigo,
-        estabelecimentoId: sessaoBase.estabelecimentoId ?? unica?.id ?? 1,
+        estabelecimentoId: sessaoBase.estabelecimentoId ?? unica?.id,
         estabelecimentoNome:
-            sessaoBase.estabelecimentoNome ??
-            unica?.nomeFormatado ??
-            '001 — Matriz Administrativa',
+            sessaoBase.estabelecimentoNome ?? unica?.nomeFormatado,
         ultimaSincronizacao: sessaoBase.ultimaSincronizacao,
       );
 
@@ -174,9 +177,7 @@ class _TelaLoginState extends State<TelaLogin> {
         MaterialPageRoute<void>(
           builder: (_) => TelaInicio(
             sessao: sessaoFinal,
-            estabelecimentos: unidades.isEmpty
-                ? OpcaoEstabelecimento.padrao
-                : unidades,
+            estabelecimentos: unidades,
           ),
         ),
       );
@@ -458,40 +459,43 @@ class _TelaLoginState extends State<TelaLogin> {
       children: [
         InkWell(
           onTap: () => setState(() => _manterConectado = !_manterConectado),
-          borderRadius: BorderRadius.circular(6),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: Checkbox(
-                    value: _manterConectado,
-                    onChanged: (valor) =>
-                        setState(() => _manterConectado = valor ?? false),
-                    activeColor: CoresAquisio.primaria,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: Checkbox(
+                      value: _manterConectado,
+                      onChanged: (valor) =>
+                          setState(() => _manterConectado = valor ?? false),
+                      activeColor: CoresAquisio.primaria,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      side: const BorderSide(
+                        color: CoresAquisio.bordaCampo,
+                        width: 1.5,
+                      ),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    side: const BorderSide(
-                      color: CoresAquisio.bordaCampo,
-                      width: 1.5,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Lembrar-me',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: CoresAquisio.textoSecundario,
                     ),
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  'Lembrar-me',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: CoresAquisio.textoSecundario,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -499,9 +503,9 @@ class _TelaLoginState extends State<TelaLogin> {
           onPressed: _esqueciSenha,
           style: TextButton.styleFrom(
             foregroundColor: CoresAquisio.primaria,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            minimumSize: const Size(48, 44),
+            tapTargetSize: MaterialTapTargetSize.padded,
           ),
           child: const Text(
             'Esqueceu a senha?',

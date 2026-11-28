@@ -80,11 +80,17 @@ class PilulaStatusCompra extends StatelessWidget {
         CoresAquisio.erroBorda,
         CoresAquisio.erroTexto,
       ),
-      _ => (
-        'Aberta',
+      'aguardando_envio' => (
+        'Aguardando envio',
         CoresAquisio.avisoFundo,
         CoresAquisio.avisoBorda,
         CoresAquisio.aviso,
+      ),
+      _ => (
+        'Aberta',
+        CoresAquisio.primariaClara,
+        CoresAquisio.infoBorda,
+        CoresAquisio.primaria,
       ),
     };
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../data/opcao_estabelecimento.dart';
 import '../../model/sessao.dart';
 import '../../repository/aquisio_repository.dart';
 import '../../repository/auth_repository.dart';
@@ -10,105 +11,14 @@ import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/marca_aquisio.dart';
 
-/// Unidade empresarial (matriz ou filial) vinculada ao usuário autenticado.
-class OpcaoEstabelecimento {
-  final int id;
-  final String codigo;
-  final String nome;
-  final String cnpj;
-  final String cidadeUf;
-  final bool matriz;
-
-  const OpcaoEstabelecimento({
-    required this.id,
-    required this.codigo,
-    required this.nome,
-    required this.cnpj,
-    required this.cidadeUf,
-    this.matriz = false,
-  });
-
-  String get nomeFormatado => '$codigo — $nome';
-
-  /// Constrói a unidade a partir do JSON retornado por `/api/auth/contextos` ou `/api/estabelecimentos`.
-  factory OpcaoEstabelecimento.fromMap(Map<String, dynamic> map) {
-    final id = int.tryParse((map['id'] ?? '1').toString()) ?? 1;
-    final codigo = (map['codigo'] ?? id.toString().padLeft(3, '0')).toString();
-    final nome = (map['nome'] ?? 'Estabelecimento').toString();
-    final matriz = map['matriz'] == true || map['matriz'] == 1;
-    final cnpjFormatado = _formatarCnpj((map['cnpj'] ?? '').toString());
-
-    final rawEndereco = map['endereco'];
-    final endereco = rawEndereco is Map<String, dynamic> ? rawEndereco : null;
-    final cidade = (endereco?['cidade'] ?? map['cidade'] ?? '')
-        .toString()
-        .trim();
-    final estado = (endereco?['estado'] ?? map['estado'] ?? '')
-        .toString()
-        .trim();
-
-    String cidadeUf;
-    if (cidade.isNotEmpty && estado.isNotEmpty) {
-      cidadeUf = '$cidade - $estado';
-    } else if (cidade.isNotEmpty) {
-      cidadeUf = cidade;
-    } else if (estado.isNotEmpty) {
-      cidadeUf = estado;
-    } else {
-      cidadeUf = matriz ? 'Unidade Matriz' : 'Unidade Filial';
-    }
-
-    return OpcaoEstabelecimento(
-      id: id,
-      codigo: codigo,
-      nome: nome,
-      cnpj: cnpjFormatado,
-      cidadeUf: cidadeUf,
-      matriz: matriz,
-    );
-  }
-
-  static String _formatarCnpj(String valor) {
-    final digitos = valor.replaceAll(RegExp(r'\D'), '');
-    if (digitos.length != 14) {
-      return valor.isEmpty ? '00.000.000/0001-91' : valor;
-    }
-    return '${digitos.substring(0, 2)}.${digitos.substring(2, 5)}.${digitos.substring(5, 8)}/${digitos.substring(8, 12)}-${digitos.substring(12, 14)}';
-  }
-
-  /// Unidades padrão utilizadas enquanto a listagem remota de contextos não está conectada.
-  static const List<OpcaoEstabelecimento> padrao = [
-    OpcaoEstabelecimento(
-      id: 1,
-      codigo: '001',
-      nome: 'Matriz Administrativa',
-      cnpj: '12.345.678/0001-90',
-      cidadeUf: 'São Paulo - SP',
-      matriz: true,
-    ),
-    OpcaoEstabelecimento(
-      id: 2,
-      codigo: '002',
-      nome: 'Filial Operacional Sul',
-      cnpj: '12.345.678/0002-71',
-      cidadeUf: 'Curitiba - PR',
-    ),
-    OpcaoEstabelecimento(
-      id: 3,
-      codigo: '003',
-      nome: 'Centro de Distribuição Interior',
-      cnpj: '12.345.678/0003-52',
-      cidadeUf: 'Campinas - SP',
-    ),
-  ];
-}
+export '../../data/opcao_estabelecimento.dart';
 
 /// Seleção do estabelecimento ativo logo após o login ou a partir do perfil.
 class TelaSelecaoEstabelecimento extends StatefulWidget {
   const TelaSelecaoEstabelecimento({
     super.key,
     required this.sessao,
-    this.estabelecimentos = OpcaoEstabelecimento.padrao,
+    this.estabelecimentos = const [],
     this.modoTroca = false,
   });
 
@@ -223,7 +133,7 @@ class _TelaSelecaoEstabelecimentoState
                 'Trocar Estabelecimento',
                 style: TextStyle(
                   fontFamily: 'Montserrat',
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: CoresAquisio.texto,
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../data/auth_api_client.dart';
+import '../../data/codigo_padrao.dart';
 import '../../model/ordem_compra.dart';
 import '../../model/sessao.dart';
 import '../../model/solicitacao.dart';
@@ -112,20 +113,35 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     return '$d/$m/$a';
   }
 
+  String _codigoSolicitacao(Solicitacao s) {
+    if (s.codigoFormatado != null) return s.codigoFormatado!;
+    if (s.idServidor != null) {
+      return CodigoPadrao.documento(
+        'SOL',
+        s.idServidor!,
+        exercicio: s.exercicio,
+        dataReferencia: s.dataAbertura,
+      );
+    }
+    return 'SOL';
+  }
+
   bool _correspondeBuscaSolicitacao(Solicitacao s) {
-    final termo = _buscaCtrl.text.trim().toLowerCase();
+    final termo = _buscaCtrl.text.trim().toLowerCase().replaceAll('#', '');
     if (termo.isEmpty) return true;
-    final cod = 'sol #${s.numero ?? s.idServidor ?? ''}'.toLowerCase();
+    final cod = _codigoSolicitacao(s).toLowerCase();
     return cod.contains(termo) ||
+        (s.numero?.toString().contains(termo) ?? false) ||
         s.justificativa.toLowerCase().contains(termo) ||
         s.solicitanteNome.toLowerCase().contains(termo);
   }
 
   bool _correspondeBuscaOrdem(OrdemCompra oc) {
-    final termo = _buscaCtrl.text.trim().toLowerCase();
+    final termo = _buscaCtrl.text.trim().toLowerCase().replaceAll('#', '');
     if (termo.isEmpty) return true;
-    final cod = 'oc #${oc.numero}'.toLowerCase();
+    final cod = oc.codigoFormatado.toLowerCase();
     return cod.contains(termo) ||
+        oc.numero.toString().contains(termo) ||
         oc.fornecedorNome.toLowerCase().contains(termo) ||
         oc.compradorNome.toLowerCase().contains(termo);
   }
@@ -232,7 +248,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
 
     if (!AquisioRepository.instance.modoTesteOffline &&
-        (sol.idServidor ?? sol.numero) != null) {
+        sol.idServidor != null) {
       try {
         atualizada = await AquisioRepository.instance.autorizarSolicitacao(
           sol,
@@ -256,7 +272,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Solicitação SOL #${atualizada.numero ?? atualizada.idServidor} autorizada!',
+          'Solicitação ${_codigoSolicitacao(atualizada)} autorizada!',
         ),
         backgroundColor: CoresAquisio.sucesso,
         behavior: SnackBarBehavior.floating,
@@ -307,8 +323,8 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
 
     if (!AquisioRepository.instance.modoTesteOffline &&
-        (sol.idServidor ?? sol.numero) != null) {
-      final idServidor = (sol.idServidor ?? sol.numero)!;
+        sol.idServidor != null) {
+      final idServidor = sol.idServidor!;
       try {
         atualizada = await AquisioRepository.instance.atualizarSolicitacao(
           idServidor,
@@ -337,7 +353,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Autorização da SOL #${atualizada.numero ?? atualizada.idServidor} retirada.',
+          'Autorização da ${_codigoSolicitacao(atualizada)} retirada.',
         ),
         backgroundColor: CoresAquisio.aviso,
         behavior: SnackBarBehavior.floating,
@@ -401,8 +417,8 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       SnackBar(
         content: Text(
           novoStatus == 'autorizado'
-              ? 'Ordem de Compra OC #${atualizada.numero} autorizada!'
-              : 'Autorização da OC #${atualizada.numero} retirada.',
+              ? 'Ordem de Compra ${atualizada.codigoFormatado} autorizada!'
+              : 'Autorização da ${atualizada.codigoFormatado} retirada.',
         ),
         backgroundColor: novoStatus == 'autorizado'
             ? CoresAquisio.sucesso
@@ -574,14 +590,6 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: CoresAquisio.texto,
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Avaliação de solicitações da equipe e liberação de ordens de compra antes do envio ao fornecedor.',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: CoresAquisio.textoSuave,
                   ),
                 ),
               ],
@@ -830,7 +838,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
             color: CoresAquisio.primariaClara,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(color: CoresAquisio.infoBorda),
           ),
           child: Text(
@@ -862,7 +870,8 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
   }
 
   Widget _cartaoSolicitacao(Solicitacao sol) {
-    final codigo = sol.numero ?? sol.idServidor;
+    final codigo = _codigoSolicitacao(sol);
+    final idChave = sol.numero ?? sol.idServidor;
     final aberta = sol.status == 'aberto';
     final podeDesautorizar =
         solicitacaoPodeRetirarAutorizacao(sol, widget.sessao);
@@ -879,24 +888,30 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'SOL #$codigo',
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: CoresAquisio.primaria,
-                ),
-              ),
-              const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  '• ${_formatarDataCurta(sol.dataAbertura)}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: CoresAquisio.textoSuave,
-                  ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      codigo,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: CoresAquisio.primaria,
+                      ),
+                    ),
+                    Text(
+                      '• ${_formatarDataCurta(sol.dataAbertura)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: CoresAquisio.textoSuave,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
@@ -942,13 +957,13 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
               runSpacing: 8,
               children: [
                 OutlinedButton(
-                  key: Key('botao_detalhes_sol_$codigo'),
+                  key: Key('botao_detalhes_sol_$idChave'),
                   onPressed: () => _abrirDetalhesSolicitacao(sol),
                   child: const Text('Detalhes'),
                 ),
                 if (aberta)
                   FilledButton(
-                    key: Key('botao_autorizar_sol_$codigo'),
+                    key: Key('botao_autorizar_sol_$idChave'),
                     onPressed: () => _autorizarSolicitacao(sol),
                     style: FilledButton.styleFrom(
                       backgroundColor: CoresAquisio.sucesso,
@@ -957,7 +972,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
                   )
                 else if (podeDesautorizar)
                   OutlinedButton(
-                    key: Key('botao_retirar_autorizacao_sol_$codigo'),
+                    key: Key('botao_retirar_autorizacao_sol_$idChave'),
                     onPressed: () => _retirarAutorizacaoSolicitacao(sol),
                     child: const Text('Retirar autorização'),
                   ),
@@ -982,24 +997,30 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'OC #${oc.numero}',
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: CoresAquisio.primaria,
-                ),
-              ),
-              const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  '• ${_formatarDataCurta(oc.dataEmissao)}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: CoresAquisio.textoSuave,
-                  ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      oc.codigoFormatado,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: CoresAquisio.primaria,
+                      ),
+                    ),
+                    Text(
+                      '• ${_formatarDataCurta(oc.dataEmissao)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: CoresAquisio.textoSuave,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
