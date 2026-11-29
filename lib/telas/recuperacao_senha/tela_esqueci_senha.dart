@@ -8,7 +8,6 @@ import '../../repository/auth_repository.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/marca_aquisio.dart';
-import 'tela_redefinir_senha.dart';
 
 /// Solicitação de recuperação de senha por e-mail corporativo.
 ///
@@ -165,14 +164,6 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
         _erroGeral = 'Não foi possível reenviar a solicitação no momento.';
       });
     }
-  }
-
-  void _abrirRedefinicaoSenha() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const TelaRedefinirSenha(token: 'token-recuperacao'),
-      ),
-    );
   }
 
   @override
@@ -453,33 +444,6 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
           ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: _abrirRedefinicaoSenha,
-          icon: SvgPicture.asset(
-            'assets/icones/iconeSenha.svg',
-            width: 17,
-            height: 17,
-            fit: BoxFit.contain,
-            colorFilter: const ColorFilter.mode(
-              CoresAquisio.primaria,
-              BlendMode.srcIn,
-            ),
-          ),
-          label: const Text(
-            'Cadastrar nova senha',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: CoresAquisio.primaria,
-            minimumSize: const Size.fromHeight(48),
-            side: const BorderSide(color: CoresAquisio.infoBorda),
-            backgroundColor: CoresAquisio.primariaClara,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
         const SizedBox(height: 10),
         Center(
           child: TextButton.icon(

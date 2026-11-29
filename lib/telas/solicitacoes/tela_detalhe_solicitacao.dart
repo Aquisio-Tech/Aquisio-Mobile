@@ -6,7 +6,9 @@ import '../../model/sessao.dart';
 import '../../model/solicitacao.dart';
 import '../../model/solicitacao_item.dart';
 import '../../repository/aquisio_repository.dart';
+import '../autorizacoes/componentes_autorizacao.dart';
 import '../tema/cores.dart';
+import '../widgets/bloco_colapsavel.dart';
 import '../widgets/fundo_quadriculado.dart';
 import 'tela_formulario_solicitacao.dart';
 
@@ -91,58 +93,6 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     return valor.toString().replaceAll('.', ',');
   }
 
-  Widget _pilulaStatus(String status) {
-    final (rotulo, fundo, borda, texto) = switch (status) {
-      'autorizado' => (
-        'Autorizada',
-        CoresAquisio.sucessoFundo,
-        CoresAquisio.sucessoBorda,
-        CoresAquisio.sucesso,
-      ),
-      'concluido' => (
-        'Concluída',
-        CoresAquisio.superficieSuave,
-        CoresAquisio.borda,
-        CoresAquisio.textoSecundario,
-      ),
-      'cancelado' => (
-        'Cancelada',
-        CoresAquisio.erroFundo,
-        CoresAquisio.erroBorda,
-        CoresAquisio.erroTexto,
-      ),
-      'aguardando_envio' => (
-        'Aguardando envio',
-        CoresAquisio.avisoFundo,
-        CoresAquisio.avisoBorda,
-        CoresAquisio.aviso,
-      ),
-      _ => (
-        'Aberta',
-        CoresAquisio.primariaClara,
-        CoresAquisio.infoBorda,
-        CoresAquisio.primaria,
-      ),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: fundo,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: borda),
-      ),
-      child: Text(
-        rotulo,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          color: texto,
-        ),
-      ),
-    );
-  }
-
   Future<void> _editarSolicitacao() async {
     final editada = await Navigator.of(context).push<Solicitacao>(
       MaterialPageRoute<Solicitacao>(
@@ -177,8 +127,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
           solicitacaoBaseRepeticao: _solicitacao,
           semConexao: widget.semConexao,
           proximoIdLocal: widget.proximoIdLocal ?? fallbackId,
-          proximoNumeroServidor:
-              widget.proximoNumeroServidor ?? (1000 + fallbackId),
+          proximoNumeroServidor: widget.proximoNumeroServidor,
         ),
       ),
     );
@@ -191,7 +140,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
 
   Future<void> _cancelarItem(int indiceItem) async {
     final item = _solicitacao.itens[indiceItem];
-    final nomeProduto = item.produto?.nome ?? 'Item #${item.numeroItem}';
+    final nomeProduto = item.produto?.nome ?? 'Item sem produto no catálogo';
 
     final confirmar = await showDialog<bool>(
       context: context,
@@ -232,18 +181,10 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
 
     if (confirmar != true || !mounted) return;
 
-    final novosItens = List<SolicitacaoItem>.from(_solicitacao.itens);
-    novosItens[indiceItem] = SolicitacaoItem(
-      idLocal: item.idLocal,
-      solicitacaoId: item.solicitacaoId,
-      idServidor: item.idServidor,
-      numeroItem: item.numeroItem,
-      produtoId: item.produtoId,
-      quantidade: item.quantidade,
-      observacao: item.observacao,
-      status: 'cancelado',
-      produto: item.produto,
-    );
+    // O servidor não guarda status por item: o item cancelado sai da solicitação
+    // e o registro fica guardado no banco do sistema (soft delete).
+    final novosItens = List<SolicitacaoItem>.from(_solicitacao.itens)
+      ..removeAt(indiceItem);
 
     final atualizada = Solicitacao(
       idLocal: _solicitacao.idLocal,
@@ -263,8 +204,8 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
 
     if (!widget.semConexao &&
         !AquisioRepository.instance.modoTesteOffline &&
-        (_solicitacao.idServidor ?? _solicitacao.numero) != null) {
-      final idServidor = (_solicitacao.idServidor ?? _solicitacao.numero)!;
+        _solicitacao.idServidor != null) {
+      final idServidor = _solicitacao.idServidor!;
       final itensAtivos = novosItens
           .where((i) => i.status != 'cancelado')
           .map((i) => i.toApiMap())
@@ -438,7 +379,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
 
     if (!widget.semConexao &&
         !AquisioRepository.instance.modoTesteOffline &&
-        (_solicitacao.idServidor ?? _solicitacao.numero) != null) {
+        _solicitacao.idServidor != null) {
       try {
         atualizada = await AquisioRepository.instance.cancelarSolicitacao(
           _solicitacao,
@@ -538,7 +479,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
 
     if (!widget.semConexao &&
         !AquisioRepository.instance.modoTesteOffline &&
-        (_solicitacao.idServidor ?? _solicitacao.numero) != null) {
+        _solicitacao.idServidor != null) {
       try {
         atualizada = await AquisioRepository.instance.autorizarSolicitacao(
           _solicitacao,
@@ -613,8 +554,8 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
 
     if (!AquisioRepository.instance.modoTesteOffline &&
-        (_solicitacao.idServidor ?? _solicitacao.numero) != null) {
-      final idServidor = (_solicitacao.idServidor ?? _solicitacao.numero)!;
+        _solicitacao.idServidor != null) {
+      final idServidor = _solicitacao.idServidor!;
       try {
         atualizada = await AquisioRepository.instance.atualizarSolicitacao(
           idServidor,
@@ -654,7 +595,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
   @override
   Widget build(BuildContext context) {
     final sol = _solicitacao;
-    final codigo = sol.numero != null ? 'SOL #${sol.numero}' : 'Rascunho local';
+    final codigo = sol.codigoFormatado ?? 'Rascunho local';
     final aguardaEnvio = sol.pendenteSincronizacao;
 
     return Scaffold(
@@ -679,17 +620,22 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
               cor: CoresAquisio.primaria,
             ),
             const SizedBox(width: 8),
-            Text(
-              codigo,
-              style: const TextStyle(
-                fontFamily: 'Montserrat',
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: CoresAquisio.texto,
+            Flexible(
+              child: Text(
+                codigo,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Montserrat',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: CoresAquisio.texto,
+                ),
               ),
             ),
             const SizedBox(width: 10),
-            _pilulaStatus(aguardaEnvio ? 'aguardando_envio' : sol.status),
+            PilulaStatusCompra(
+              status: aguardaEnvio ? 'aguardando_envio' : sol.status,
+            ),
           ],
         ),
         bottom: const PreferredSize(
@@ -749,40 +695,18 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
   }
 
   Widget _cartaoDadosGerais(Solicitacao sol) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: CoresAquisio.superficie,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CoresAquisio.borda),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x080F172A),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
+    return BlocoColapsavel(
+      headerKey: const Key('cabecalho_dados_solicitacao'),
+      titulo: 'Dados da Solicitação',
+      paddingConteudo: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Dados da Solicitação',
-            style: TextStyle(
-              fontFamily: 'Montserrat',
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-              color: CoresAquisio.texto,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: CoresAquisio.borda),
-          const SizedBox(height: 12),
           _linhaInformacao('Solicitante', sol.solicitanteNome),
           const SizedBox(height: 8),
           _linhaInformacao(
             'Departamento',
-            widget.sessao.departamentoNome ?? 'Operações',
+            widget.sessao.departamentoNome ?? 'Não informado',
           ),
           const SizedBox(height: 8),
           _linhaInformacao('Data de Abertura', _formatarData(sol.dataAbertura)),
@@ -861,63 +785,13 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
   }
 
   Widget _cartaoItensSolicitados(Solicitacao sol) {
-    return Container(
-      decoration: BoxDecoration(
-        color: CoresAquisio.superficie,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CoresAquisio.borda),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x080F172A),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
+    return BlocoColapsavel(
+      headerKey: const Key('cabecalho_itens_solicitacao'),
+      titulo: 'Itens Solicitados',
+      rotuloBadge: '${sol.itens.length} item(ns)',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Itens Solicitados',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'Montserrat',
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: CoresAquisio.texto,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: CoresAquisio.primariaClara,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: CoresAquisio.infoBorda),
-                  ),
-                  child: Text(
-                    '${sol.itens.length} item(ns)',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: CoresAquisio.primaria,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: CoresAquisio.borda),
           for (var i = 0; i < sol.itens.length; i++) ...[
             if (i > 0) const Divider(height: 1, color: CoresAquisio.borda),
             _linhaItemDetalhe(sol.itens[i], indice: i, podeEditar: sol.podeEditar),
@@ -935,8 +809,8 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     final produto = item.produto;
     final nome = produto != null
         ? '${produto.codigo} — ${produto.nome}'
-        : 'Produto #${item.produtoId}';
-    final sigla = produto?.unidadeSigla ?? 'UN';
+        : 'Produto não encontrado no catálogo';
+    final sigla = produto?.unidadeSigla ?? '';
     final ehCancelado = item.status == 'cancelado';
 
     return Padding(
@@ -956,7 +830,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
               ),
             ),
             child: Text(
-              '#${item.numeroItem}',
+              '${item.numeroItem}',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -994,7 +868,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
                         color: CoresAquisio.primaria,
                       ),
                     ),
-                    _pilulaStatus(item.status),
+                    PilulaStatusCompra(status: item.status),
                   ],
                 ),
                 if (item.observacao != null &&

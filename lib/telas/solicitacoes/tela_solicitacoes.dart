@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../model/sessao.dart';
 import '../../model/solicitacao.dart';
+import '../autorizacoes/componentes_autorizacao.dart';
 import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import 'tela_detalhe_solicitacao.dart';
@@ -13,7 +14,7 @@ import 'tela_formulario_solicitacao.dart';
 /// Segue a estrutura e funcionalidades da tela `Solicitacoes/Listagem/index.tsx`
 /// da versão web:
 /// - Filtro por status (`aberto`, `autorizado`, `concluido`, `cancelado`, `aguardando_envio`);
-/// - Pesquisa textual rápida por número (`SOL #...`), justificativa ou solicitante;
+/// - Pesquisa textual rápida por número (`SOL...`), justificativa ou solicitante;
 /// - Limpeza de filtros com `iconeApagar.svg`;
 /// - Abertura de detalhes e acompanhamento em `TelaDetalheSolicitacao`;
 /// - Atalho para novo cadastro em `TelaFormularioSolicitacao`.
@@ -96,58 +97,6 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     return '$d/$m/$a';
   }
 
-  Widget _pilulaStatus(String status) {
-    final (rotulo, fundo, borda, texto) = switch (status) {
-      'autorizado' => (
-        'Autorizada',
-        CoresAquisio.sucessoFundo,
-        CoresAquisio.sucessoBorda,
-        CoresAquisio.sucesso,
-      ),
-      'concluido' => (
-        'Concluída',
-        CoresAquisio.superficieSuave,
-        CoresAquisio.borda,
-        CoresAquisio.textoSecundario,
-      ),
-      'cancelado' => (
-        'Cancelada',
-        CoresAquisio.erroFundo,
-        CoresAquisio.erroBorda,
-        CoresAquisio.erroTexto,
-      ),
-      'aguardando_envio' => (
-        'Aguardando envio',
-        CoresAquisio.avisoFundo,
-        CoresAquisio.avisoBorda,
-        CoresAquisio.aviso,
-      ),
-      _ => (
-        'Aberta',
-        CoresAquisio.primariaClara,
-        CoresAquisio.infoBorda,
-        CoresAquisio.primaria,
-      ),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: fundo,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: borda),
-      ),
-      child: Text(
-        rotulo,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          color: texto,
-        ),
-      ),
-    );
-  }
-
   List<Solicitacao> get _solicitacoesFiltradas {
     final termo = _buscaCtrl.text.trim().toLowerCase();
 
@@ -162,8 +111,10 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
 
       if (termo.isEmpty) return true;
 
-      final numeroStr = sol.numero != null ? 'sol #${sol.numero}' : 'rascunho local';
-      final numeroMatch = numeroStr.toLowerCase().contains(termo);
+      final numeroStr = sol.codigoFormatado ?? 'Rascunho local';
+      final numeroMatch =
+          numeroStr.toLowerCase().contains(termo) ||
+          (sol.numero?.toString().contains(termo) ?? false);
       final justificativaMatch = sol.justificativa.toLowerCase().contains(termo);
       final solicitanteMatch = sol.solicitanteNome.toLowerCase().contains(termo);
 
@@ -178,17 +129,18 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     });
   }
 
-  (int, int) _calcularProximosIds() {
+  (int, int?) _calcularProximosIds() {
     final proximoIdLocal = _lista.isEmpty
         ? 1
         : (_lista
                   .map((s) => s.idLocal ?? 0)
                   .fold<int>(0, (a, b) => a > b ? a : b) +
               1);
-    final maiorNumero = _lista
-        .map((s) => s.numero ?? 100)
-        .fold<int>(100, (a, b) => a > b ? a : b);
-    return (proximoIdLocal, maiorNumero + 1);
+    final numeros = _lista.map((s) => s.numero).whereType<int>();
+    final proximoNumero = numeros.isEmpty
+        ? null
+        : numeros.reduce((a, b) => a > b ? a : b) + 1;
+    return (proximoIdLocal, proximoNumero);
   }
 
   Future<void> _abrirNovaSolicitacao() async {
@@ -218,7 +170,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
         content: Text(
           nova.pendenteSincronizacao
               ? 'Solicitação salva localmente (aguardando envio).'
-              : 'Solicitação SOL #${nova.numero} cadastrada com sucesso!',
+              : 'Solicitação ${nova.codigoFormatado ?? ''} cadastrada com sucesso!',
         ),
         backgroundColor: nova.pendenteSincronizacao
             ? CoresAquisio.aviso
@@ -256,8 +208,8 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
         if (atualizada.idLocal != null && item.idLocal == atualizada.idLocal) {
           return true;
         }
-        final idAtu = atualizada.idServidor ?? atualizada.numero;
-        final idItem = item.idServidor ?? item.numero;
+        final idAtu = atualizada.idServidor;
+        final idItem = item.idServidor;
         if (idAtu != null && idItem == idAtu) {
           return true;
         }
@@ -340,7 +292,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
   }
 
   Widget _painelCabecalhoETitulo() {
-    final nomeDepto = widget.sessao.departamentoNome ?? 'Operações';
+    final nomeDepto = widget.sessao.departamentoNome ?? 'Não informado';
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -373,7 +325,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Gestão e acompanhamento de pedidos de compra • $nomeDepto',
+                  nomeDepto,
                   style: const TextStyle(
                     fontSize: 12.5,
                     color: CoresAquisio.textoSuave,
@@ -444,30 +396,36 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
                 InkWell(
                   key: const Key('botao_limpar_filtros_solicitacoes'),
                   onTap: _limparFiltros,
-                  borderRadius: BorderRadius.circular(4),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
+                  borderRadius: BorderRadius.circular(8),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 44,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _iconeSvg(
-                          'iconeApagar.svg',
-                          tamanho: 13,
-                          cor: CoresAquisio.primaria,
-                        ),
-                        const SizedBox(width: 4),
-                        const Text(
-                          'Limpar filtros',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: CoresAquisio.primaria,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _iconeSvg(
+                            'iconeApagar.svg',
+                            tamanho: 14,
+                            cor: CoresAquisio.primaria,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Limpar filtros',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: CoresAquisio.primaria,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -633,7 +591,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
   }
 
   Widget _cartaoItemSolicitacao(Solicitacao sol) {
-    final codigo = sol.numero != null ? 'SOL #${sol.numero}' : 'Rascunho local';
+    final codigo = sol.codigoFormatado ?? 'Rascunho local';
     final aguardaEnvio = sol.pendenteSincronizacao;
     final totalItens = sol.itens.length;
 
@@ -664,7 +622,9 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
                   ),
                 ),
                 const Spacer(),
-                _pilulaStatus(aguardaEnvio ? 'aguardando_envio' : sol.status),
+                PilulaStatusCompra(
+                  status: aguardaEnvio ? 'aguardando_envio' : sol.status,
+                ),
               ],
             ),
             const SizedBox(height: 6),

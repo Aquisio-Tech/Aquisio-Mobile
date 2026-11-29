@@ -9,6 +9,7 @@ import '../../model/solicitacao_item.dart';
 import '../../repository/aquisio_repository.dart';
 import '../produtos/tela_busca_produtos.dart';
 import '../tema/cores.dart';
+import '../widgets/bloco_colapsavel.dart';
 import '../widgets/fundo_quadriculado.dart';
 
 /// Tela de cadastro, edição e repetição de solicitação de compra.
@@ -27,7 +28,7 @@ class TelaFormularioSolicitacao extends StatefulWidget {
     this.solicitacaoBaseRepeticao,
     this.semConexao = false,
     this.proximoIdLocal = 10,
-    this.proximoNumeroServidor = 143,
+    this.proximoNumeroServidor,
   });
 
   /// Dados do usuário e departamento logado.
@@ -45,8 +46,8 @@ class TelaFormularioSolicitacao extends StatefulWidget {
   /// Próximo identificador local disponível no SQLite/memória.
   final int proximoIdLocal;
 
-  /// Próximo número oficial gerado quando sincronizado online.
-  final int proximoNumeroServidor;
+  /// Próximo número oficial (apenas quando conhecido a partir de dados reais).
+  final int? proximoNumeroServidor;
 
   @override
   State<TelaFormularioSolicitacao> createState() =>
@@ -61,10 +62,6 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   String? _erroJustificativa;
   String? _erroGeral;
   bool _salvando = false;
-
-  static const _sombraPainel = [
-    BoxShadow(color: Color(0x0D0F172A), blurRadius: 3, offset: Offset(0, 1)),
-  ];
 
   bool get _modoEdicao => widget.solicitacaoExistente != null;
   bool get _modoRepeticao => widget.solicitacaoBaseRepeticao != null;
@@ -274,7 +271,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                           Expanded(
                             child: Text(
                               indiceEdicao != null
-                                  ? 'Editar Item #${indiceEdicao + 1}'
+                                  ? 'Editar Item ${indiceEdicao + 1}'
                                   : 'Inserir Item na Solicitação',
                               style: const TextStyle(
                                 fontFamily: 'Montserrat',
@@ -308,46 +305,49 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                       InkWell(
                         key: const Key('botao_buscar_produto_modal'),
                         onTap: escolherProduto,
-                        borderRadius: BorderRadius.circular(4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 11,
-                          ),
-                          decoration: BoxDecoration(
-                            color: CoresAquisio.superficie,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(
-                              color: erroProduto != null
-                                  ? CoresAquisio.erro
-                                  : CoresAquisio.bordaCampo,
+                        borderRadius: BorderRadius.circular(10),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
                             ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  produtoSelecionado != null
-                                      ? '${produtoSelecionado!.codigo} — ${produtoSelecionado!.nome}'
-                                      : 'Buscar produto cadastrado...',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: produtoSelecionado != null
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: produtoSelecionado != null
-                                        ? CoresAquisio.texto
-                                        : CoresAquisio.textoSuave,
+                            decoration: BoxDecoration(
+                              color: CoresAquisio.superficie,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: erroProduto != null
+                                    ? CoresAquisio.erro
+                                    : CoresAquisio.bordaCampo,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    produtoSelecionado != null
+                                        ? '${produtoSelecionado!.codigo} — ${produtoSelecionado!.nome}'
+                                        : 'Buscar produto cadastrado...',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: produtoSelecionado != null
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: produtoSelecionado != null
+                                          ? CoresAquisio.texto
+                                          : CoresAquisio.textoSuave,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              _iconeSvg(
-                                'iconeLupa.svg',
-                                tamanho: 16,
-                                cor: CoresAquisio.primaria,
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                _iconeSvg(
+                                  'iconeLupa.svg',
+                                  tamanho: 16,
+                                  cor: CoresAquisio.primaria,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -422,7 +422,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                                     ),
                                   ),
                                   child: Text(
-                                    produtoSelecionado?.unidadeSigla ?? 'UN',
+                                    produtoSelecionado?.unidadeSigla ?? '—',
                                     style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
@@ -464,7 +464,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                                 color: CoresAquisio.bordaCampo,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
                             child: const Text('Cancelar'),
@@ -477,7 +477,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                               elevation: 0,
                               backgroundColor: CoresAquisio.primaria,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
                             child: const Text('Salvar Item'),
@@ -527,8 +527,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   /// Exibe o diálogo de confirmação de exclusão de item idêntico ao `ConfirmDialog` web.
   Future<void> _confirmarExclusaoItem(int indice) async {
     final item = _itens[indice];
-    final nomeProd = item.produto?.nome ?? 'Item #${indice + 1}';
-    final sigla = item.produto?.unidadeSigla ?? 'UN';
+    final nomeProd = item.produto?.nome ?? 'Item sem produto no catálogo';
+    final sigla = item.produto?.unidadeSigla ?? '';
 
     final confirmar = await showDialog<bool>(
       context: context,
@@ -611,7 +611,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
               elevation: 0,
               backgroundColor: CoresAquisio.erro,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
             child: const Text('Excluir Item'),
@@ -660,7 +660,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       idServidor: existente?.idServidor,
       numero: existente?.numero,
       departamentoId:
-          existente?.departamentoId ?? (widget.sessao.departamentoId ?? 1),
+          existente?.departamentoId ?? (widget.sessao.departamentoId ?? 0),
+      solicitanteId: existente?.solicitanteId ?? widget.sessao.usuarioId,
       solicitanteNome: existente?.solicitanteNome ?? widget.sessao.nome,
       justificativa: justificativa,
       status: existente?.status ?? 'aberto',
@@ -682,7 +683,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
         idServidor: existente?.idServidor ?? numeroOficial,
         numero: numeroOficial,
         departamentoId:
-            existente?.departamentoId ?? (widget.sessao.departamentoId ?? 1),
+            existente?.departamentoId ?? (widget.sessao.departamentoId ?? 0),
+        solicitanteId: existente?.solicitanteId ?? widget.sessao.usuarioId,
         solicitanteNome: existente?.solicitanteNome ?? widget.sessao.nome,
         justificativa: justificativa,
         status: existente?.status ?? 'aberto',
@@ -699,8 +701,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
 
     try {
       final Solicitacao confirmada;
-      if (_modoEdicao && (existente?.idServidor ?? existente?.numero) != null) {
-        final idServidor = (existente!.idServidor ?? existente.numero)!;
+      if (_modoEdicao && existente?.idServidor != null) {
+        final idServidor = existente!.idServidor!;
         confirmada = await AquisioRepository.instance.atualizarSolicitacao(
           idServidor,
           rascunhoLocal.toApiMap(usuarioSolicitanteId: widget.sessao.usuarioId),
@@ -737,16 +739,14 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   Widget build(BuildContext context) {
     final existente = widget.solicitacaoExistente;
     final codigoExibicao = existente != null
-        ? (existente.numero != null
-              ? 'SOL #${existente.numero}'
-              : 'Rascunho local')
+        ? (existente.codigoFormatado ?? 'Rascunho local')
         : 'SOL-GERADO';
     final dataExibicao = _formatarData(
       existente?.dataAbertura ?? DateTime.now(),
     );
     final deptoExibicao = widget.sessao.departamentoCodigo != null
-        ? '${widget.sessao.departamentoCodigo} — ${widget.sessao.departamentoNome ?? "Operações"}'
-        : (widget.sessao.departamentoNome ?? 'Operações');
+        ? '${widget.sessao.departamentoCodigo} — ${widget.sessao.departamentoNome ?? "Não informado"}'
+        : (widget.sessao.departamentoNome ?? 'Não informado');
 
     return Scaffold(
       backgroundColor: CoresAquisio.fundo,
@@ -757,8 +757,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(
-            Icons.arrow_back,
-            size: 20,
+            Icons.arrow_back_rounded,
             color: CoresAquisio.texto,
           ),
         ),
@@ -781,7 +780,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'Montserrat',
-                  fontSize: 14.5,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: CoresAquisio.texto,
                 ),
@@ -822,7 +821,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                 ),
                 decoration: BoxDecoration(
                   color: CoresAquisio.erroFundo,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: CoresAquisio.erroBorda),
                 ),
                 child: Text(
@@ -849,7 +848,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                       side: const BorderSide(color: CoresAquisio.bordaCampo),
                       minimumSize: const Size(0, 42),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     child: const Text('Cancelar'),
@@ -866,7 +865,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                       backgroundColor: CoresAquisio.primaria,
                       minimumSize: const Size(0, 42),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     child: _salvando
@@ -899,7 +898,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: CoresAquisio.avisoFundo,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: CoresAquisio.avisoBorda),
       ),
       child: Row(
@@ -929,7 +928,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: CoresAquisio.avisoFundo,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: CoresAquisio.avisoBorda),
       ),
       child: Column(
@@ -974,75 +973,48 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     required String dataExibicao,
     required String deptoExibicao,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: CoresAquisio.superficie,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CoresAquisio.borda),
-        boxShadow: _sombraPainel,
-      ),
+    return BlocoColapsavel(
+      headerKey: const Key('cabecalho_form_dados_gerais'),
+      titulo: '1. Dados Gerais da Solicitação',
+      paddingConteudo: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            decoration: const BoxDecoration(
-              color: CoresAquisio.superficieCampo,
-              border: Border(bottom: BorderSide(color: CoresAquisio.borda)),
-            ),
-            child: const Text(
-              '1. Dados Gerais da Solicitação',
-              style: TextStyle(
-                fontFamily: 'Montserrat',
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: CoresAquisio.texto,
+          Row(
+            children: [
+              Expanded(
+                child: _campoSomenteLeitura('Código', codigoExibicao),
               ),
+              const SizedBox(width: 10),
+              Expanded(child: _campoSomenteLeitura('Data', dataExibicao)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _campoSomenteLeitura('Departamento *', deptoExibicao),
+          const SizedBox(height: 10),
+          _campoSomenteLeitura('Solicitante *', widget.sessao.nome),
+          const SizedBox(height: 12),
+          const Text(
+            'Justificativa *',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: CoresAquisio.textoSecundario,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _campoSomenteLeitura('Código', codigoExibicao),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: _campoSomenteLeitura('Data', dataExibicao)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _campoSomenteLeitura('Departamento *', deptoExibicao),
-                const SizedBox(height: 10),
-                _campoSomenteLeitura('Solicitante *', widget.sessao.nome),
-                const SizedBox(height: 12),
-                const Text(
-                  'Justificativa *',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: CoresAquisio.textoSecundario,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  key: const Key('campo_justificativa_solicitacao'),
-                  controller: _justificativaCtrl,
-                  maxLines: 3,
-                  onChanged: (_) {
-                    if (_erroJustificativa != null) {
-                      setState(() => _erroJustificativa = null);
-                    }
-                  },
-                  decoration: _decoracaoCampo(
-                    dica: 'Motivo da solicitação de compra...',
-                    erro: _erroJustificativa,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('campo_justificativa_solicitacao'),
+            controller: _justificativaCtrl,
+            maxLines: 3,
+            onChanged: (_) {
+              if (_erroJustificativa != null) {
+                setState(() => _erroJustificativa = null);
+              }
+            },
+            decoration: _decoracaoCampo(
+              dica: 'Motivo da solicitação de compra...',
+              erro: _erroJustificativa,
             ),
           ),
         ],
@@ -1068,7 +1040,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
             color: CoresAquisio.superficieCampo,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: CoresAquisio.borda),
           ),
           child: Text(
@@ -1086,184 +1058,134 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   }
 
   Widget _secaoItensSolicitados() {
-    return Container(
-      decoration: BoxDecoration(
-        color: CoresAquisio.superficie,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CoresAquisio.borda),
-        boxShadow: _sombraPainel,
-      ),
+    return BlocoColapsavel(
+      headerKey: const Key('cabecalho_form_itens'),
+      titulo: '2. Itens Solicitados',
+      rotuloBadge: '${_itens.length} item(ns)',
+      paddingConteudo: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            decoration: const BoxDecoration(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
               color: CoresAquisio.superficieCampo,
-              border: Border(bottom: BorderSide(color: CoresAquisio.borda)),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: CoresAquisio.borda),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  '2. Itens Solicitados',
-                  style: TextStyle(
-                    fontFamily: 'Montserrat',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: CoresAquisio.texto,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: CoresAquisio.primariaClara,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: CoresAquisio.infoBorda),
-                  ),
-                  child: Text(
-                    '${_itens.length} item(ns)',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: CoresAquisio.primaria,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: CoresAquisio.superficieCampo,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: CoresAquisio.borda),
-                  ),
-                  child: Row(
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'TOTAL DE LINHAS',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: CoresAquisio.textoSuave,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${_itens.length} ${_itens.length == 1 ? "item" : "itens"}',
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: CoresAquisio.texto,
-                              ),
-                            ),
-                          ],
+                      const Text(
+                        'TOTAL DE LINHAS',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: CoresAquisio.textoSuave,
                         ),
                       ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'VOLUME DE PEÇAS',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: CoresAquisio.textoSuave,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${_formatarQuantidade(_volumeTotalPecas)} unid.',
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: CoresAquisio.primaria,
-                              ),
-                            ),
-                          ],
+                      const SizedBox(height: 2),
+                      Text(
+                        '${_itens.length} ${_itens.length == 1 ? "item" : "itens"}',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: CoresAquisio.texto,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton.icon(
-                    key: const Key('botao_adicionar_item_solicitacao'),
-                    onPressed: () => _abrirFormularioItem(),
-                    icon: _iconeSvg(
-                      'iconeInserir.svg',
-                      tamanho: 14,
-                      cor: Colors.white,
-                    ),
-                    label: const Text('Adicionar Item'),
-                    style: FilledButton.styleFrom(
-                      elevation: 0,
-                      backgroundColor: CoresAquisio.primaria,
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'VOLUME DE PEÇAS',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: CoresAquisio.textoSuave,
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${_formatarQuantidade(_volumeTotalPecas)} unid.',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: CoresAquisio.primaria,
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (_itens.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: CoresAquisio.superficieCampo,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: CoresAquisio.borda),
-                    ),
-                    child: const Text(
-                      'Nenhum item adicionado ainda. Toque em + Adicionar Item acima para incluir produtos.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: CoresAquisio.textoSuave,
-                      ),
-                    ),
-                  )
-                else
-                  Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: CoresAquisio.borda),
-                    ),
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < _itens.length; i++) ...[
-                          if (i > 0)
-                            const Divider(height: 1, color: CoresAquisio.borda),
-                          _linhaItemSolicitado(i, _itens[i]),
-                        ],
-                      ],
-                    ),
-                  ),
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              key: const Key('botao_adicionar_item_solicitacao'),
+              onPressed: () => _abrirFormularioItem(),
+              icon: _iconeSvg(
+                'iconeInserir.svg',
+                tamanho: 14,
+                cor: Colors.white,
+              ),
+              label: const Text('Adicionar Item'),
+              style: FilledButton.styleFrom(
+                elevation: 0,
+                backgroundColor: CoresAquisio.primaria,
+                minimumSize: const Size(48, 44),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 11,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_itens.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: CoresAquisio.superficieCampo,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: CoresAquisio.borda),
+              ),
+              child: const Text(
+                'Nenhum item adicionado ainda. Toque em + Adicionar Item acima para incluir produtos.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: CoresAquisio.textoSuave,
+                ),
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: CoresAquisio.borda),
+              ),
+              child: Column(
+                children: [
+                  for (var i = 0; i < _itens.length; i++) ...[
+                    if (i > 0)
+                      const Divider(height: 1, color: CoresAquisio.borda),
+                    _linhaItemSolicitado(i, _itens[i]),
+                  ],
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -1272,9 +1194,9 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   Widget _linhaItemSolicitado(int indice, SolicitacaoItem item) {
     final produto =
         item.produto ?? CatalogoProdutosPadrao.buscarPorId(item.produtoId);
-    final codigo = produto?.codigo ?? 'ITEM-${item.numeroItem}';
-    final nome = produto?.nome ?? 'Produto #${item.produtoId}';
-    final sigla = produto?.unidadeSigla ?? 'UN';
+    final codigo = produto?.codigo ?? '—';
+    final nome = produto?.nome ?? 'Produto não encontrado no catálogo';
+    final sigla = produto?.unidadeSigla ?? '';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1291,7 +1213,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      '#${indice + 1} · $codigo',
+                      '${indice + 1} · $codigo',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
