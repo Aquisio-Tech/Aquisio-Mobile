@@ -137,7 +137,7 @@ class SolicitacaoDAO {
       'solicitacao',
       {
         'id_servidor': idServidor,
-        'numero': numero ?? idServidor,
+        'numero': numero,
         'situacao_envio': 'sincronizado',
       },
       where: 'id_local = ?',

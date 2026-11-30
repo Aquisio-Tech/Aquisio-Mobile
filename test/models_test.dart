@@ -11,6 +11,7 @@ import 'package:aquisio_mobile/model/sessao.dart';
 import 'package:aquisio_mobile/model/solicitacao.dart';
 import 'package:aquisio_mobile/model/solicitacao_item.dart';
 import 'package:aquisio_mobile/repository/aquisio_repository.dart';
+import 'package:aquisio_mobile/repository/solicitacao_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -341,12 +342,23 @@ void main() {
 
     chamadas.clear();
     statusEstab = 401;
+    String? mensagemExpirada;
+    AuthApiClient.aoExpirarSessao = (msg) => mensagemExpirada = msg;
+    addTearDown(() => AuthApiClient.aoExpirarSessao = null);
+
     await expectLater(
       repo.listarEstabelecimentos,
       throwsA(
-        isA<AuthApiException>().having((e) => e.statusCode, 'statusCode', 401),
+        isA<AuthApiException>()
+            .having((e) => e.statusCode, 'statusCode', 401)
+            .having(
+              (e) => e.message,
+              'message',
+              'Sua sessão expirou. Faça login novamente.',
+            ),
       ),
     );
+    expect(mensagemExpirada, 'Sua sessão expirou. Faça login novamente.');
     expect(chamadas, ['GET /api/estabelecimentos']);
   });
 
@@ -402,7 +414,7 @@ void main() {
     expect(qtdDisparos, 1);
     expect(
       servico.historicoDisparos.first.titulo,
-      'Solicitação SOL #142 atualizada',
+      'Solicitação SOL20260142 atualizada',
     );
 
     // 2. Com frequência personalizada para "1 vez ao dia", bloqueia novo disparo antes de 24h
@@ -447,8 +459,11 @@ void main() {
     );
     expect(enviouResumo, isTrue);
     expect(
-      servico.historicoDisparos.first.mensagem,
-      contains('1 solicitação(ões) e 1 ordem(ns) de compra aguardam sua autorização'),
+      servico.historicoDisparos.map((d) => d.mensagem),
+      containsAll([
+        contains('1 solicitação(ões) em aberto aguardam sua autorização'),
+        contains('1 ordem(ns) de compra em aberto aguardam sua autorização'),
+      ]),
     );
 
     // Não repete antes de 12h (2x ao dia), mas permite após 12h
@@ -467,5 +482,454 @@ void main() {
       agora: DateTime.utc(2026, 11, 18, 21, 5),
     );
     expect(liberouApos12h, isTrue);
+
+    // 4. Usuário comum e gerente fora de compras NÃO recebem alertas de Ordem de Compra
+    const usuarioComum = Sessao(
+      usuarioId: 5,
+      nome: 'Fernando Dias',
+      email: 'fernando.operacoes@aquisio.com',
+      perfil: 'usuario',
+      departamentoCodigo: 'OPE',
+      departamentoNome: 'Operações',
+    );
+    const gerenteTi = Sessao(
+      usuarioId: 3,
+      nome: 'Roberto Mendes',
+      email: 'roberto.ti@aquisio.com',
+      perfil: 'gerente',
+      permissoes: ['solicitacoes.authorize'],
+      departamentoCodigo: 'TI',
+      departamentoNome: 'Tecnologia da Informação',
+    );
+    expect(usuarioComum.visualizaOrdensCompra, isFalse);
+    expect(gerenteTi.visualizaOrdensCompra, isFalse);
+    expect(gerenteTi.podeAutorizarOrdensCompra, isFalse);
+
+    await servico.definirFrequenciaStatus(FrequenciaNotificacaoStatus.imediata);
+    final ocEnviada = OrdemCompra(
+      id: 1,
+      numero: 501,
+      fornecedorNome: 'Fornecedor A',
+      compradorNome: 'Carlos',
+      dataEmissao: DateTime.utc(2026, 11, 10),
+      valorTotal: 1500,
+      status: 'enviado',
+    );
+    final disparosUsuarioComum = await servico.processarAtualizacoesDeStatus(
+      sessao: usuarioComum,
+      solicitacoes: [solAutorizada],
+      ordensCompra: [ocEnviada],
+      notificacoes: const [],
+      agora: DateTime.utc(2026, 11, 19, 10, 0),
+    );
+    expect(disparosUsuarioComum, 0);
+
+    final notifOc = Notificacao.fromMap({
+      'id': '91',
+      'categoria': 'ordem',
+      'title': 'Ordem de Compra OC-2026-002 autorizada',
+      'body': 'Liberada para o comprador.',
+      'read': false,
+      'criado_em': '2026-11-19T10:00:00Z',
+    });
+    expect(notifOc.referenciaTipo, 'ordem_compra');
+    expect(notifOc.numeroDocumentoNoTexto, 2);
   });
+
+  test(
+    'SolicitacaoRepository extrai no maximo os 5 produtos mais recentes do departamento',
+    () {
+      Solicitacao montarSol(
+        int numero,
+        int departamentoId,
+        DateTime data,
+        List<int> produtoIds, {
+        String status = 'aberto',
+        String itemStatus = 'aberto',
+      }) {
+        return Solicitacao(
+          idLocal: numero,
+          idServidor: numero,
+          numero: numero,
+          departamentoId: departamentoId,
+          solicitanteNome: 'Tester',
+          justificativa: 'Reposição',
+          status: status,
+          dataAbertura: data,
+          itens: [
+            for (var i = 0; i < produtoIds.length; i++)
+              SolicitacaoItem(
+                solicitacaoId: numero,
+                numeroItem: i + 1,
+                produtoId: produtoIds[i],
+                quantidade: 1,
+                status: itemStatus,
+              ),
+          ],
+        );
+      }
+
+      final solicitacoes = [
+        // Outro departamento mais recente não deve entrar no limite
+        montarSol(90, 20, DateTime.utc(2026, 11, 25), [999, 998]),
+        // Solicitação cancelada do mesmo departamento deve ser ignorada
+        montarSol(
+          89,
+          10,
+          DateTime.utc(2026, 11, 24),
+          [888],
+          status: 'cancelado',
+        ),
+        // Item cancelado dentro de solicitação ativa também deve ser ignorado
+        montarSol(
+          88,
+          10,
+          DateTime.utc(2026, 11, 23),
+          [777],
+          itemStatus: 'cancelado',
+        ),
+        // Solicitações ativas do departamento 10 (7 produtos distintos, com repetição de 105)
+        montarSol(81, 10, DateTime.utc(2026, 11, 10), [101, 102]),
+        montarSol(85, 10, DateTime.utc(2026, 11, 22), [107, 105]),
+        montarSol(83, 10, DateTime.utc(2026, 11, 18), [104, 105, 103]),
+        montarSol(82, 10, DateTime.utc(2026, 11, 12), [106]),
+      ];
+
+      final recentes = SolicitacaoRepository.extrairIdsRecentesDoDepartamento(
+        solicitacoes,
+        departamentoId: 10,
+        limite: 5,
+      );
+
+      expect(recentes, [107, 105, 104, 103, 106]);
+    },
+  );
+
+  test(
+    'NotificacaoSistemaService envia alertas de solicitacao apenas ao solicitante e de ordem apenas ao comprador responsavel',
+    () async {
+      final servico = NotificacaoSistemaService.instance;
+      servico.resetarParaTestes();
+
+      const solicitante = Sessao(
+        usuarioId: 10,
+        nome: 'Ana Solicitante',
+        email: 'ana@aquisio.com',
+        perfil: 'usuario',
+        departamentoId: 4,
+      );
+      const outroUsuario = Sessao(
+        usuarioId: 11,
+        nome: 'Bruno Colega',
+        email: 'bruno@aquisio.com',
+        perfil: 'usuario',
+        departamentoId: 4,
+      );
+      const compradorResp = Sessao(
+        usuarioId: 20,
+        nome: 'Carlos Comprador',
+        email: 'carlos@aquisio.com',
+        perfil: 'comprador',
+        permissoes: ['ordens.view'],
+      );
+      const outroComprador = Sessao(
+        usuarioId: 21,
+        nome: 'Daniela Compradora',
+        email: 'daniela@aquisio.com',
+        perfil: 'comprador',
+        permissoes: ['ordens.view'],
+      );
+
+      final solInicial = Solicitacao.fromMap({
+        'id': 300,
+        'numero': 300,
+        'departamento_id': 4,
+        'usuario_solicitante': {'id': 10, 'nome': 'Ana Solicitante'},
+        'justificativa': 'Material',
+        'status': 'aberto',
+        'data_abertura': '2026-11-20T10:00:00Z',
+      });
+      final ocInicial = OrdemCompra.fromMap({
+        'id': 700,
+        'numero': 700,
+        'fornecedor': {'nome_fantasia': 'Fornecedor X'},
+        'comprador_responsavel': {'id': 20, 'nome': 'Carlos Comprador'},
+        'data_emissao': '2026-11-20T10:00:00Z',
+        'valor_total': 900.0,
+        'status': 'aberto',
+      });
+
+      final solAutorizada = Solicitacao.fromMap({
+        'id': 300,
+        'numero': 300,
+        'departamento_id': 4,
+        'usuario_solicitante': {'id': 10, 'nome': 'Ana Solicitante'},
+        'justificativa': 'Material',
+        'status': 'autorizado',
+        'data_abertura': '2026-11-20T10:00:00Z',
+      });
+      final ocAutorizada = OrdemCompra.fromMap({
+        'id': 700,
+        'numero': 700,
+        'fornecedor': {'nome_fantasia': 'Fornecedor X'},
+        'comprador_responsavel': {'id': 20, 'nome': 'Carlos Comprador'},
+        'data_emissao': '2026-11-20T10:00:00Z',
+        'valor_total': 900.0,
+        'status': 'autorizado',
+      });
+
+      // Outro usuário do departamento e outro comprador NÃO recebem os disparos
+      servico.registrarEstadoBase(
+        solicitacoes: [solInicial],
+        ordensCompra: [ocInicial],
+        notificacoes: const [],
+      );
+      expect(
+        await servico.processarAtualizacoesDeStatus(
+          sessao: outroUsuario,
+          solicitacoes: [solAutorizada],
+          ordensCompra: [ocAutorizada],
+          notificacoes: const [],
+        ),
+        0,
+      );
+
+      servico.resetarParaTestes();
+      servico.registrarEstadoBase(
+        solicitacoes: [solInicial],
+        ordensCompra: [ocInicial],
+        notificacoes: const [],
+      );
+      expect(
+        await servico.processarAtualizacoesDeStatus(
+          sessao: outroComprador,
+          solicitacoes: [solAutorizada],
+          ordensCompra: [ocAutorizada],
+          notificacoes: const [],
+        ),
+        0,
+      );
+
+      // Solicitante recebe apenas a atualização da sua solicitação
+      servico.resetarParaTestes();
+      servico.registrarEstadoBase(
+        solicitacoes: [solInicial],
+        ordensCompra: [ocInicial],
+        notificacoes: const [],
+      );
+      expect(
+        await servico.processarAtualizacoesDeStatus(
+          sessao: solicitante,
+          solicitacoes: [solAutorizada],
+          ordensCompra: [ocAutorizada],
+          notificacoes: const [],
+        ),
+        1,
+      );
+      expect(
+        servico.historicoDisparos.first.titulo,
+        'Solicitação SOL20260300 atualizada',
+      );
+
+      // Comprador responsável recebe apenas a atualização da sua ordem de compra
+      servico.resetarParaTestes();
+      servico.registrarEstadoBase(
+        solicitacoes: [solInicial],
+        ordensCompra: [ocInicial],
+        notificacoes: const [],
+      );
+      expect(
+        await servico.processarAtualizacoesDeStatus(
+          sessao: compradorResp,
+          solicitacoes: [solAutorizada],
+          ordensCompra: [ocAutorizada],
+          notificacoes: const [],
+        ),
+        1,
+      );
+      expect(
+        servico.historicoDisparos.first.titulo,
+        'Ordem de Compra OC20260700 atualizada',
+      );
+
+      // Central de notificações: o endpoint /notificacoes já entrega só os avisos
+      // do usuário logado (inclusive filas de gerente/comprador), então só se
+      // oculta aviso endereçado a outro usuário ou de ordem para quem não vê ordens.
+      final notifSolDoServidor = Notificacao.fromMap({
+        'id': 1,
+        'categoria': 'solicitacao',
+        'title': 'Solicitação #300 aguardando autorização',
+        'body': 'Abriu a solicitação #300.',
+      });
+      final notifOcDoComprador = Notificacao.fromMap({
+        'id': 2,
+        'categoria': 'ordem',
+        'title': 'Ordem de compra #700 autorizada',
+        'body': 'Liberada.',
+        'destinatario_id': 20,
+      });
+
+      expect(
+        NotificacaoSistemaService.notificacaoDestinadaAoUsuario(
+          notifSolDoServidor,
+          sessao: solicitante,
+        ),
+        isTrue,
+      );
+      expect(
+        NotificacaoSistemaService.notificacaoDestinadaAoUsuario(
+          notifOcDoComprador,
+          sessao: compradorResp,
+        ),
+        isTrue,
+      );
+      expect(
+        NotificacaoSistemaService.notificacaoDestinadaAoUsuario(
+          notifOcDoComprador,
+          sessao: outroComprador,
+        ),
+        isFalse,
+      );
+      expect(
+        NotificacaoSistemaService.notificacaoDestinadaAoUsuario(
+          notifOcDoComprador,
+          sessao: solicitante,
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'NotificacaoSistemaService configura Firebase do google-services.json com topico padrao aquisio-default para avisos de manutencao',
+    () async {
+      final servico = NotificacaoSistemaService.instance;
+      servico.resetarParaTestes();
+
+      expect(NotificacaoSistemaService.firebaseProjectId, 'aquisio-tech');
+      expect(NotificacaoSistemaService.firebaseProjectNumber, '419731654511');
+      expect(
+        NotificacaoSistemaService.firebaseAppId,
+        '1:419731654511:android:2676cf5dc59fcb6bf1ca9a',
+      );
+      expect(
+        NotificacaoSistemaService.firebasePackageName,
+        'br.com.aquisio.mobile',
+      );
+      expect(NotificacaoSistemaService.topicoPadrao, 'aquisio-default');
+      expect(servico.topicoFcm, 'aquisio-default');
+      expect(servico.topicosInscritos, contains('aquisio-default'));
+
+      const usuario = Sessao(
+        usuarioId: 12,
+        nome: 'Fernanda Lima',
+        email: 'fernanda@aquisio.com',
+        perfil: 'usuario',
+        departamentoId: 4,
+      );
+
+      await servico.inicializarParaSessao(usuario);
+      expect(servico.topicoFcm, 'aquisio-default');
+      expect(
+        servico.topicosInscritos,
+        containsAll(['aquisio-default', 'aquisio_fcm_usuario_12']),
+      );
+
+      // O tópico padrão aquisio-default nunca é removido ao cancelar inscrição
+      await servico.cancelarInscricaoTopico('aquisio-default');
+      expect(servico.topicosInscritos, contains('aquisio-default'));
+
+      // Ao encerrar a sessão do usuário, remove apenas o tópico individual mantendo aquisio-default
+      await servico.encerrarSessaoUsuario();
+      expect(servico.topicoUsuario, isNull);
+      expect(servico.topicosInscritos, ['aquisio-default']);
+      await servico.inicializarParaSessao(usuario);
+      expect(
+        servico.topicosInscritos,
+        containsAll(['aquisio-default', 'aquisio_fcm_usuario_12']),
+      );
+
+      // Mesmo com notificações de status desativadas, avisos de manutenção (aquisio-default) são disparados
+      await servico.definirFrequenciaStatus(
+        FrequenciaNotificacaoStatus.desativada,
+      );
+
+      Notificacao? pushRecebido;
+      servico.aoReceberNotificacaoPush = (n) => pushRecebido = n;
+
+      final notifManutencao = await servico.registrarAvisoManutencao(
+        titulo: 'Manutenção Programada do Sistema',
+        mensagem:
+            'O sistema AQUISIO será inativado temporariamente hoje das 23h às 00h para manutenção preventiva.',
+      );
+
+      expect(pushRecebido, isNotNull);
+      expect(notifManutencao.categoria, 'manutencao');
+      expect(servico.historicoDisparos, isNotEmpty);
+      expect(servico.historicoDisparos.first.tipo, 'manutencao');
+      expect(servico.historicoDisparos.first.topico, 'aquisio-default');
+      expect(
+        NotificacaoSistemaService.notificacaoDestinadaAoUsuario(
+          notifManutencao,
+          sessao: usuario,
+          solicitacoes: const [],
+          ordensCompra: const [],
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'NotificacaoSistemaService separa topicos FCM por empresa quando empresaId esta definido',
+    () async {
+      final servico = NotificacaoSistemaService.instance;
+      servico.resetarParaTestes();
+
+      const sessaoEmpresa7 = Sessao(
+        usuarioId: 12,
+        nome: 'Fernanda Lima',
+        email: 'fernanda@aquisio.com',
+        perfil: 'usuario',
+        empresaId: 7,
+        departamentoId: 4,
+      );
+
+      await servico.inicializarParaSessao(sessaoEmpresa7);
+      expect(servico.topicoEmpresa, 'aquisio_empresa_7');
+      expect(servico.topicoUsuario, 'aquisio_empresa_7_usuario_12');
+      expect(
+        servico.topicosInscritos,
+        containsAll([
+          'aquisio-default',
+          'aquisio_empresa_7',
+          'aquisio_empresa_7_usuario_12',
+        ]),
+      );
+
+      // Troca de empresa remove os tópicos da empresa anterior
+      const sessaoEmpresa9 = Sessao(
+        usuarioId: 12,
+        nome: 'Fernanda Lima',
+        email: 'fernanda@aquisio.com',
+        perfil: 'usuario',
+        empresaId: 9,
+        departamentoId: 4,
+      );
+      await servico.inicializarParaSessao(sessaoEmpresa9);
+      expect(servico.topicoEmpresa, 'aquisio_empresa_9');
+      expect(servico.topicoUsuario, 'aquisio_empresa_9_usuario_12');
+      expect(servico.topicosInscritos, isNot(contains('aquisio_empresa_7')));
+      expect(
+        servico.topicosInscritos,
+        isNot(contains('aquisio_empresa_7_usuario_12')),
+      );
+
+      // Logout remove empresa e usuário, mantendo apenas aquisio-default
+      await servico.encerrarSessaoUsuario();
+      expect(servico.topicoEmpresa, isNull);
+      expect(servico.topicoUsuario, isNull);
+      expect(servico.topicosInscritos, ['aquisio-default']);
+    },
+  );
 }

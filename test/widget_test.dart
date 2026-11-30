@@ -9,13 +9,16 @@ import 'package:aquisio_mobile/model/solicitacao.dart';
 import 'package:aquisio_mobile/model/solicitacao_item.dart';
 import 'package:aquisio_mobile/repository/aquisio_repository.dart';
 import 'package:aquisio_mobile/repository/auth_repository.dart';
-import 'package:aquisio_mobile/telas/inicio/tela_inicio.dart';
 import 'package:aquisio_mobile/telas/login/tela_login.dart';
 import 'package:aquisio_mobile/telas/produtos/tela_busca_produtos.dart';
+import 'package:aquisio_mobile/telas/recuperacao_senha/tela_redefinir_senha.dart';
 import 'package:aquisio_mobile/telas/solicitacoes/tela_detalhe_solicitacao.dart';
 import 'package:aquisio_mobile/telas/solicitacoes/tela_formulario_solicitacao.dart';
 import 'package:aquisio_mobile/telas/solicitacoes/tela_solicitacoes.dart';
 import 'package:aquisio_mobile/telas/tema/tema.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import 'support/dados_teste.dart';
 
 Future<void> _tocarEm(WidgetTester tester, Finder alvo) async {
   final scaffolds = find.byType(Scaffold);
@@ -29,6 +32,14 @@ Future<void> _tocarEm(WidgetTester tester, Finder alvo) async {
 }
 
 void main() {
+  setUp(() {
+    NotificacaoSistemaService.instance.resetarParaTestes();
+    DadosTeste.semear();
+    AuthRepository.instance = AuthRepository(
+      montarSessaoOffline: DadosTeste.sessaoOffline,
+    );
+  });
+
   testWidgets('tela de login abre com a marca, os campos e o botão Entrar', (
     tester,
   ) async {
@@ -100,8 +111,14 @@ void main() {
       await tester.pump();
 
       expect(find.text('Verifique seu E-mail'), findsOneWidget);
+      expect(find.text('Cadastrar nova senha'), findsNothing);
 
-      await _tocarEm(tester, find.text('Cadastrar nova senha'));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: const TelaRedefinirSenha(token: 'token-recuperacao'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Nova Senha'), findsOneWidget);
@@ -130,7 +147,7 @@ void main() {
   testWidgets(
     'login de funcionário passa pela escolha de estabelecimento e abre a tela inicial',
     (tester) async {
-      await tester.pumpWidget(const AquisioApp());
+      await tester.pumpWidget(AquisioApp(estabelecimentosDisponiveis: DadosTeste.estabelecimentos));
 
       await tester.enterText(
         find.byType(TextFormField).first,
@@ -152,12 +169,15 @@ void main() {
       expect(find.text('Solicitações do Departamento'), findsOneWidget);
       expect(find.text('Pendências de Autorização'), findsNothing);
 
+      expect(find.byTooltip('Notificações'), findsOneWidget);
+      expect(find.text('Avisos e Notificações'), findsNothing);
+
       await tester.scrollUntilVisible(
-        find.text('Avisos e Notificações'),
+        find.text('Movimentações Recentes'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Avisos e Notificações'), findsOneWidget);
+      expect(find.text('Movimentações Recentes'), findsOneWidget);
     },
   );
 
@@ -366,17 +386,17 @@ void main() {
       );
 
       // Deve listar as três solicitações inicialmente
-      expect(find.text('SOL #101'), findsOneWidget);
-      expect(find.text('SOL #102'), findsOneWidget);
-      expect(find.text('SOL #103'), findsOneWidget);
+      expect(find.text('SOL20260101'), findsOneWidget);
+      expect(find.text('SOL20260102'), findsOneWidget);
+      expect(find.text('SOL20260103'), findsOneWidget);
 
       // Filtrar por 'Autorizadas'
       await _tocarEm(tester, find.text('Autorizadas'));
       await tester.pump();
 
-      expect(find.text('SOL #101'), findsNothing);
-      expect(find.text('SOL #102'), findsOneWidget);
-      expect(find.text('SOL #103'), findsNothing);
+      expect(find.text('SOL20260101'), findsNothing);
+      expect(find.text('SOL20260102'), findsOneWidget);
+      expect(find.text('SOL20260103'), findsNothing);
 
       // Filtrar por busca textual rápida
       await _tocarEm(tester, find.text('Todas'));
@@ -387,17 +407,17 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('SOL #101'), findsOneWidget);
-      expect(find.text('SOL #102'), findsNothing);
-      expect(find.text('SOL #103'), findsNothing);
+      expect(find.text('SOL20260101'), findsOneWidget);
+      expect(find.text('SOL20260102'), findsNothing);
+      expect(find.text('SOL20260103'), findsNothing);
 
       // Limpar busca
       await _tocarEm(tester, find.byKey(const Key('botao_limpar_filtros_solicitacoes')));
       await tester.pump();
 
-      expect(find.text('SOL #101'), findsOneWidget);
-      expect(find.text('SOL #102'), findsOneWidget);
-      expect(find.text('SOL #103'), findsOneWidget);
+      expect(find.text('SOL20260101'), findsOneWidget);
+      expect(find.text('SOL20260102'), findsOneWidget);
+      expect(find.text('SOL20260103'), findsOneWidget);
     },
   );
 
@@ -454,7 +474,7 @@ void main() {
       );
 
       // Metadados da solicitação
-      expect(find.text('SOL #201'), findsWidgets);
+      expect(find.text('SOL20260201'), findsWidgets);
       expect(find.text('Giovana Lyssa'), findsOneWidget);
       expect(find.text('Aquisição de suprimentos de informática'), findsOneWidget);
 
@@ -608,7 +628,7 @@ void main() {
       final repoAnterior = AquisioRepository.instance;
       addTearDown(() {
         AquisioRepository.instance = repoAnterior;
-        CatalogoProdutosPadrao.limparCache();
+        DadosTeste.semear();
       });
 
       final apiClient = AuthApiClient(
@@ -716,7 +736,7 @@ void main() {
       final repoAnterior = AquisioRepository.instance;
       addTearDown(() {
         AquisioRepository.instance = repoAnterior;
-        CatalogoProdutosPadrao.limparCache();
+        DadosTeste.semear();
       });
 
       final apiClient = AuthApiClient(
@@ -943,7 +963,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: temaAquisio(),
-          home: const TelaInicio(sessao: sessaoGestor, semConexaoInicial: false),
+          home: DadosTeste.telaInicio(sessao: sessaoGestor, semConexaoInicial: false),
         ),
       );
       await tester.pumpAndSettle();
@@ -962,7 +982,7 @@ void main() {
       );
       expect(find.text('Solicitações para Autorizar'), findsOneWidget);
       // Ordens de compra não aparecem misturadas na aba de Solicitações.
-      expect(find.text('OC #502'), findsNothing);
+      expect(find.text('OC20260502'), findsNothing);
 
       // Na Central de Autorizações não existe botão de recusar/cancelar:
       // apenas Detalhes + Autorizar (em "Para autorizar") ou Detalhes + Retirar autorização (em "Para desautorizar").
@@ -1026,13 +1046,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Ordens de Compra para Autorizar'), findsOneWidget);
-      expect(find.text('OC #501'), findsOneWidget);
-      expect(find.text('SOL #142'), findsNothing);
+      expect(find.text('OC20260501'), findsOneWidget);
+      expect(find.text('SOL20260142'), findsNothing);
 
       await _tocarEm(tester, find.byKey(const Key('botao_detalhes_oc_501')));
       await tester.pumpAndSettle();
 
-      expect(find.text('OC #501'), findsOneWidget);
+      expect(find.text('OC20260501'), findsOneWidget);
       expect(find.text('Dados da Ordem de Compra'), findsOneWidget);
       expect(find.text('Itens da Ordem de Compra'), findsOneWidget);
 
@@ -1093,7 +1113,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: temaAquisio(),
-          home: const TelaInicio(
+          home: DadosTeste.telaInicio(
             sessao: sessaoGerente,
             semConexaoInicial: true,
           ),
@@ -1111,18 +1131,64 @@ void main() {
         findsOneWidget,
       );
 
-      // Navega para a aba Perfil para configurar frequência de notificações Firebase.
+      // Navega para a aba Perfil e abre "Notificações" igual Trocar estabelecimento / Trocar senha.
       await _tocarEm(tester, find.text('Perfil'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Notificações no Celular (Firebase)'), findsOneWidget);
+      expect(find.text('Notificações no Celular (Firebase)'), findsNothing);
       expect(
-        find.byKey(const Key('seletor_frequencia_status_notificacao')),
+        find.byKey(const Key('item_perfil_notificacoes')),
+        findsOneWidget,
+      );
+
+      await _tocarEm(tester, find.byKey(const Key('item_perfil_notificacoes')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Preferências de Notificações'), findsOneWidget);
+      expect(
+        find.byKey(const Key('card_topico_manutencao_firebase')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('switch_notificacoes_ativas')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const Key('seletor_frequencia_resumo_gerente')),
+        NotificacaoSistemaService.instance.notificacoesAtivas,
+        isTrue,
+      );
+      expect(
+        find.text('Atualizações de solicitações e ordens de compra'),
         findsOneWidget,
+      );
+      expect(
+        find.text('Resumo de solicitações e ordens para autorizar'),
+        findsOneWidget,
+      );
+
+      // Desativa e reativa notificações pela chave principal
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('switch_notificacoes_ativas')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        NotificacaoSistemaService.instance.notificacoesAtivas,
+        isFalse,
+      );
+      expect(
+        find.byKey(const Key('seletor_frequencia_status_notificacao')),
+        findsNothing,
+      );
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('switch_notificacoes_ativas')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        NotificacaoSistemaService.instance.notificacoesAtivas,
+        isTrue,
       );
 
       await _tocarEm(
@@ -1150,11 +1216,246 @@ void main() {
       );
       expect(
         NotificacaoSistemaService.instance.historicoDisparos.first.tipo,
-        'resumo_gerente',
+        anyOf('resumo_solicitacoes', 'resumo_ordens'),
       );
       expect(
         NotificacaoSistemaService.instance.historicoDisparos.first.titulo,
-        'Resumo de Autorizações Pendentes',
+        anyOf(
+          'Solicitações em aberto no departamento',
+          'Ordens de compra em aberto',
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'notificacoes e ordens de compra respeitam cada perfil (usuario comum, gerente de depto e comprador)',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // 1. Usuário comum: sem opções de Ordem de Compra e sem resumo de gerente
+      const sessaoUsuario = Sessao(
+        usuarioId: 5,
+        nome: 'Fernando Dias',
+        email: 'fernando.operacoes@aquisio.com',
+        perfil: 'usuario',
+        permissoes: ['solicitacoes.view', 'solicitacoes.create'],
+        departamentoId: 6,
+        departamentoNome: 'Operações',
+        departamentoCodigo: 'OPE',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: DadosTeste.telaInicio(sessao: sessaoUsuario),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('atalho_ordens_compra_inicio')), findsNothing);
+      await _tocarEm(tester, find.text('Perfil'));
+      await tester.pumpAndSettle();
+      await _tocarEm(tester, find.byKey(const Key('item_perfil_notificacoes')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Atualizações das solicitações'), findsOneWidget);
+      expect(
+        find.byKey(const Key('seletor_frequencia_resumo_gerente')),
+        findsNothing,
+      );
+
+      // 2. Comprador: visualiza Ordens de Compra na Home (leitura) e recebe notificações de OCs sem resumo de gerente
+      const sessaoComprador = Sessao(
+        usuarioId: 1,
+        nome: 'Carlos Silva',
+        email: 'carlos.compras@aquisio.com',
+        perfil: 'comprador',
+        permissoes: ['solicitacoes.view', 'ordens.view'],
+        departamentoId: 3,
+        departamentoNome: 'Compras',
+        departamentoCodigo: 'COM',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: temaAquisio(),
+          home: DadosTeste.telaInicio(sessao: sessaoComprador),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('atalho_ordens_compra_inicio')),
+        findsOneWidget,
+      );
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('atalho_ordens_compra_inicio')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ordens de Compra'), findsOneWidget);
+      expect(find.text('OC20260501'), findsOneWidget);
+      await _tocarEm(tester, find.byKey(const Key('card_consulta_oc_501')));
+      await tester.pumpAndSettle();
+
+      // Comprador apenas visualiza a OC (não possui botões de autorizar/desautorizar)
+      expect(find.text('Dados da Ordem de Compra'), findsOneWidget);
+      expect(
+        find.byKey(const Key('botao_detalhe_autorizar_oc')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('botao_detalhe_retirar_autorizacao_oc')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'TelaBuscaProdutos limita recentes a 5 e blocos colapsam com iconeSeta',
+    (tester) async {
+      addTearDown(() {
+        CatalogoProdutosPadrao.atualizarCache(idsRecentes: const []);
+      });
+      CatalogoProdutosPadrao.atualizarCache(
+        idsRecentes: const [101, 102, 103, 104, 105, 106, 107],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: const TelaBuscaProdutos(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Badge exibe no máximo 5 itens na lista de recentes mesmo com 7 IDs no histórico
+      expect(find.text('Solicitados Recentemente'), findsOneWidget);
+      expect(find.text('5/5'), findsOneWidget);
+      expect(find.byType(SvgPicture), findsWidgets);
+
+      // Recolhe o bloco de recentes para trazer o catálogo à vista e depois recolhe ambos
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('cabecalho_produtos_recentes')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Produtos Ativos no Catálogo'), findsOneWidget);
+
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('cabecalho_produtos_catalogo')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cabo de Rede UTP Cat6 Patch Cord 2,5m'), findsNothing);
+      expect(
+        find.text('Luva de Segurança Nitrílica Antiderrapante Tamanho G'),
+        findsNothing,
+      );
+
+      // Reabre apenas o bloco de recentes: somente os 5 primeiros (101..105) aparecem
+      await _tocarEm(
+        tester,
+        find.byKey(const Key('cabecalho_produtos_recentes')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cabo de Rede UTP Cat6 Patch Cord 2,5m'), findsOneWidget);
+      expect(
+        find.text('Toner Preto Compatível Laser Corporativo Alto Rendimento'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Luva de Segurança Nitrílica Antiderrapante Tamanho G'),
+        findsNothing,
+      );
+      expect(
+        find.text('Óculos de Proteção Incolor Antirrisco CA Aprovado'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'areas de toque interativas atendem ao tamanho minimo de acessibilidade (>= 44px)',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Tela de login: "Lembrar-me" e "Esqueceu a senha?"
+      await AuthRepository.instance.logout();
+      await tester.pumpWidget(
+        MaterialApp(theme: temaAquisio(), home: const TelaLogin()),
+      );
+      await tester.pumpAndSettle();
+
+      final esqueciSize = tester.getSize(
+        find.widgetWithText(TextButton, 'Esqueceu a senha?'),
+      );
+      expect(esqueciSize.height, greaterThanOrEqualTo(44));
+      expect(esqueciSize.width, greaterThanOrEqualTo(48));
+
+      final lembrarSize = tester.getSize(
+        find.ancestor(
+          of: find.text('Lembrar-me'),
+          matching: find.byType(InkWell),
+        ),
+      );
+      expect(lembrarSize.height, greaterThanOrEqualTo(48));
+
+      // Tela inicial: cabeçalhos colapsáveis e botões de ação de seção
+      const sessao = Sessao(
+        usuarioId: 1,
+        nome: 'Carlos Silva',
+        email: 'carlos@aquisio.com',
+        perfil: 'comprador',
+        permissoes: ['solicitacoes.view', 'ordens.view'],
+        departamentoId: 3,
+        departamentoNome: 'Compras',
+        departamentoCodigo: 'COM',
+        estabelecimentoId: 1,
+        estabelecimentoNome: 'Matriz',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaAquisio(),
+          home: DadosTeste.telaInicio(sessao: sessao, semConexaoInicial: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .getSize(find.byKey(const Key('cabecalho_inicio_solicitacoes')))
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(
+        tester.getSize(find.widgetWithText(TextButton, 'Ver todas')).height,
+        greaterThanOrEqualTo(44),
+      );
+      expect(
+        tester.getSize(find.widgetWithText(TextButton, 'Ver todas')).width,
+        greaterThanOrEqualTo(48),
+      );
+
+      // TelaBuscaProdutos: seletor de categoria e cabeçalho colapsável
+      await tester.pumpWidget(
+        MaterialApp(theme: temaAquisio(), home: const TelaBuscaProdutos()),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSize(find.byKey(const Key('botao_abrir_busca_categoria')))
+            .height,
+        greaterThanOrEqualTo(48),
       );
     },
   );

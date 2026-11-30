@@ -14,7 +14,7 @@ O usuário entra com o mesmo e-mail e senha do AQUISIO e, a partir daí, vê ape
 - **Solicitações:** criação, edição e acompanhamento das solicitações do próprio departamento, com a opção de repetir uma solicitação anterior.
 - **Autorização de solicitações:** o gerente do departamento autoriza ou retira a autorização das solicitações da sua equipe (em aba separada com filtros *Para autorizar* e *Para desautorizar*, sem permitir criar, editar ou cancelar pedidos pela tela de autorização).
 - **Autorização de ordens de compra:** o gerente de compras autoriza ou retira a autorização das ordens montadas pelos compradores, antes do envio ao fornecedor ou lançamento em nota fiscal.
-- **Notificações:** central de avisos do sistema, contador de não lidas, acesso direto ao registro relacionado e **notificações push no celular (Firebase / Android)** para atualizações de status e resumo periódico de pendências para gerentes, com frequência personalizável.
+- **Notificações:** central de avisos do sistema, contador de não lidas, acesso ao registro relacionado e notificações push pelo Firebase Cloud Messaging. Sempre que o sistema web gera uma notificação para o usuário, como solicitação autorizada ou ordem de compra enviada, o servidor envia o push para o celular, mesmo com o app fechado. O resumo periódico de pendências para gerentes é uma notificação local agendada pelo app, com frequência personalizável.
 - **Perfil:** dados do usuário, troca de estabelecimento ativo (online), troca de senha, personalização da frequência das notificações no celular, sincronização manual e saída do app.
 
 ### Perfis atendidos:
@@ -27,8 +27,8 @@ O usuário entra com o mesmo e-mail e senha do AQUISIO e, a partir daí, vê ape
 Compradores e administradores também podem usar o app. Nesse caso, a lista de solicitações mostra todas as solicitações do estabelecimento, e não só as do próprio departamento.
 
 ### Acesso
-1. **Login:** e-mail e senha, validados pelo servidor. Só usuários ativos entram. Depois de várias tentativas inválidas seguidas, o acesso fica bloqueado temporariamente e o aviso aparece na própria tela. A sessão fica salva de forma segura no aparelho, então ao abrir o app de novo não é preciso entrar outra vez, mesmo sem internet. Se a sessão expirar, o app pede o login novamente sem perder as solicitações que ainda aguardam envio.
-2. **Esqueci minha senha:** na tela de login, o usuário informa o e-mail e o app solicita o envio do link de redefinição. Ao abrir o link recebido, o usuário cadastra a nova senha. Por segurança, a resposta é sempre a mesma, exista ou não o e-mail informado.
+1. **Login:** e-mail e senha, validados pelo servidor. Só usuários ativos entram. Depois de várias tentativas inválidas seguidas, o acesso fica bloqueado temporariamente e o aviso aparece na própria tela. Quando o usuário marca **Lembrar-me**, a sessão fica salva no aparelho, então ao abrir o app de novo não é preciso entrar outra vez, mesmo sem internet. Se a sessão expirar, o app pede o login novamente sem perder as solicitações que ainda aguardam envio.
+2. **Esqueci minha senha:** na tela de login, o usuário informa o e-mail e o app solicita o envio do link de redefinição. O link recebido abre a página de redefinição do AQUISIO no navegador, onde o usuário cadastra a nova senha. Por segurança, a resposta é sempre a mesma, exista ou não o e-mail informado.
 3. **Troca de senha:** no perfil, informando a senha atual e a nova. A nova senha segue as regras mínimas do sistema (12 caracteres, letras maiúsculas e minúsculas, números e símbolos), e o app mostra enquanto o usuário digita quais regras ainda faltam.
 4. **Estabelecimento:** se o usuário estiver vinculado a mais de um estabelecimento (matriz ou filiais), escolhe em qual vai trabalhar logo após o login e pode trocar depois pelo perfil (com conexão ativa à internet para carregar os dados da unidade). Os dados exibidos são sempre os do estabelecimento ativo.
 
@@ -40,14 +40,14 @@ O filtro de categoria abre uma segunda busca dentro da primeira. Nela o usuário
 ### Solicitações
 - **Nova solicitação:** departamento e solicitante são preenchidos automaticamente com os dados da sessão. O usuário informa a justificativa e adiciona os itens pela busca de produtos, com quantidade e observação. Para salvar, a solicitação precisa ter justificativa, ao menos um item e quantidade maior que zero em todos os itens.
 - **Repetir solicitação:** a partir de uma solicitação anterior, cria uma nova com os mesmos itens e quantidades, que podem ser ajustados antes de salvar. Produtos que foram inativados ficam de fora, com aviso.
-- **Acompanhamento:** lista com filtro por status (aberto, autorizado, concluído e cancelado) e busca pelo número. O detalhe mostra a capa (número, data de abertura, solicitante, justificativa, status e, quando houver, data e responsável pela autorização) e o status de cada item: aberto, autorizado, em cotação, em ordem, cancelado ou concluído.
+- **Acompanhamento:** lista com filtro por status (aberto, autorizado, concluído e cancelado) e busca pelo número. O detalhe mostra a capa (número, data de abertura, solicitante, justificativa, status e, quando houver, data e responsável pela autorização) e os itens com produto, quantidade e observação.
 - **Edição e cancelamento:** enquanto a solicitação estiver aberta, o solicitante pode editar a justificativa e os itens e cancelar itens específicos. Quando todos os itens são cancelados, a solicitação é cancelada com registro do motivo.
 - **Sem internet:** a solicitação criada ou editada sem conexão aparece marcada como **aguardando envio** e recebe o número definitivo assim que chega ao servidor.
 
 ### Autorização de solicitações (gerente de departamento)
 A Central de Autorizações separa **Solicitações** e **Ordens de Compra** em duas abas superiores e traz os filtros **Para autorizar** e **Para desautorizar**. Na aba de Solicitações, são listadas as solicitações abertas do departamento sob responsabilidade do gerente, da mais antiga para a mais recente. No detalhe (`modoAutorizacao`), o gerente confere solicitante, justificativa e itens (sem botões de criar, editar, repetir ou cancelar), e pode:
 - **Autorizar** a solicitação, liberando os itens para o setor de compras;
-- **Retirar a autorização**, enquanto nenhum item tiver entrado em cotação, ordem de compra, atendimento ou conclusão (`em_cotacao`, `em_ordem`, `atendido`, `concluido`).
+- **Retirar a autorização**, enquanto a solicitação ainda estiver com status autorizado, antes de entrar em cotação.
 
 A data e o responsável pela autorização ficam registrados na solicitação.
 
@@ -61,7 +61,8 @@ Na aba de Ordens de Compra, são listadas as ordens em aberto ou autorizadas mon
 - A lista vai da mais recente para a mais antiga. Cada notificação abre em detalhe e pode ser marcada como lida, uma a uma ou todas de uma vez (funcionando também em modo offline com envio posterior via fila FIFO). O usuário vê apenas as próprias notificações.
 - Do detalhe, o usuário abre direto a solicitação ou a ordem de compra relacionada.
 - As notificações são as mesmas geradas pelo sistema web, como solicitação do departamento autorizada ou com item cancelado e ordem de compra autorizada, aceita ou recusada.
-- **Notificações no celular (Firebase / Android):** sempre que o status de uma solicitação ou ordem de compra é atualizado, ou para enviar ao gerente um resumo periódico informando quantas solicitações e ordens aguardam autorização, o app dispara a notificação na barra do aparelho — permitindo personalizar a frequência de ambos os avisos diretamente na aba **Perfil**.
+- **Notificações push (Firebase):** ao entrar, o app inscreve o aparelho no tópico do Firebase exclusivo do usuário (`aquisio_fcm_usuario_<id>`). Cada notificação criada pelo sistema web é enviada pelo servidor a esse tópico pela API HTTP v1 do Firebase Cloud Messaging e aparece na barra do aparelho mesmo com o app fechado. Ao tocar nela, o app abre a notificação. Ao sair do app, a inscrição no tópico é cancelada.
+- **Resumo para gerentes (notificação local):** o app avisa periodicamente quantas solicitações e ordens aguardam autorização, na frequência escolhida na aba **Perfil**.
 
 ### Funcionamento sem internet
 | Funcionalidade | Sem internet |
@@ -94,7 +95,7 @@ O banco do aparelho é um SQLite que guarda apenas o necessário para o app func
 | `notificacao` | Notificações do usuário | id, assunto, mensagem, categoria, lida, data, data_leitura, referencia_tipo, referencia_id |
 | `fila_sincronizacao` | Operações feitas sem internet aguardando envio | id, operacao, entidade, registro_id, dados, tentativas, ultimo_erro, criado_em |
 
-Ficam fora do aparelho os fornecedores (na ordem de compra aparece só o nome), as cotações e propostas, as notas fiscais, o histórico completo de alterações e os demais usuários. O token de acesso não é gravado no banco: fica no armazenamento seguro do sistema operacional. Ao sair do app, os dados locais são apagados; se ainda houver solicitações aguardando envio, o app avisa antes.
+Ficam fora do aparelho os fornecedores (na ordem de compra aparece só o nome), as cotações e propostas, as notas fiscais, o histórico completo de alterações e os demais usuários. O token de acesso não é gravado no SQLite. Ele fica em um arquivo privado do app e só é mantido quando o usuário marca **Lembrar-me**. Ao sair do app, os dados locais são apagados; se ainda houver solicitações aguardando envio, o app avisa antes.
 
 *Nota: o cadastro de produtos e fornecedores, as cotações, a emissão das ordens de compra e as notas fiscais continuam sendo feitos no sistema web. O app consulta e autoriza, mas não substitui essas telas.*
 
@@ -121,3 +122,17 @@ Para executar o projeto em sua máquina local, certifique-se de ter o ambiente F
 6. Durante a execução, utilize o comando de **Hot Reload** (tecla `r` no terminal ou `Ctrl + S` na IDE) para visualizar as alterações instantaneamente sem precisar recompilar todo o aplicativo.
 
 *Nota: para apontar o app para outro servidor da API, como um ambiente de testes, informe o endereço na execução: `flutter run --dart-define=API_URL=https://endereco-da-api/api`.*
+
+---
+
+## 3. Divisão de Tarefas
+
+| Integrante | Responsabilidades |
+|---|---|
+| Elenilton | Inicialização do projeto e requisitos, arquitetura em camadas, models e mapeamento da API, banco SQLite com os DAOs das 9 tabelas, repositories e integração offline, formulário de solicitações, busca de produtos, refinamento da Central de Autorizações, restauração de sessão e limpeza no logout |
+| Giovana | Tela de login, recuperação de senha, tela inicial, listagem e detalhe de solicitações, telas de autorização de solicitações e ordens de compra, testes de widget, preferências de notificação no perfil e trava offline de unidade |
+| Matheus Vieira | Integração do app com a API (login, produtos, categorias, solicitações e notificações) e notificações no celular com Firebase e controle de frequência |
+
+## 4. Declaração de Uso de Inteligência Artificial
+
+Durante o desenvolvimento, o grupo utilizou ferramentas de inteligência artificial (como apoio em revisão de código, sugestão de trechos, depuração e redação da documentação). Todo código gerado ou sugerido foi revisado, testado e adaptado pelos integrantes, que são capazes de explicar e modificar qualquer parte do projeto.
