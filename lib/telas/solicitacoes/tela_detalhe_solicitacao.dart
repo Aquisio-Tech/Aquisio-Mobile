@@ -58,15 +58,19 @@ class TelaDetalheSolicitacao extends StatefulWidget {
   State<TelaDetalheSolicitacao> createState() => _TelaDetalheSolicitacaoState();
 }
 
+/// Estado da tela de detalhe da solicitação exibindo capa, itens e ações contextuais.
 class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
+  /// Cópia atual da solicitação exibida (atualizada após edição, cancelamento ou aprovação).
   late Solicitacao _solicitacao;
 
+  /// Inicializa o estado com a solicitação recebida para exibição e eventuais edições.
   @override
   void initState() {
     super.initState();
     _solicitacao = widget.solicitacao;
   }
 
+  /// Renderiza um ícone SVG da pasta de assets com tamanho e cor configuráveis.
   Widget _iconeSvg(String nomeArquivo, {double tamanho = 16, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$nomeArquivo',
@@ -77,6 +81,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Formata data e hora no padrão `dd/mm/aaaa às HH:MM`.
   String _formatarData(DateTime data) {
     final d = data.day.toString().padLeft(2, '0');
     final m = data.month.toString().padLeft(2, '0');
@@ -86,6 +91,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     return '$d/$m/$a às $h:$min';
   }
 
+  /// Formata a quantidade removendo `.0` em inteiros e usando vírgula decimal.
   String _formatarQuantidade(double valor) {
     if (valor == valor.roundToDouble()) {
       return valor.toInt().toString();
@@ -93,6 +99,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     return valor.toString().replaceAll('.', ',');
   }
 
+  /// Abre o formulário em modo edição e propaga a solicitação atualizada.
   Future<void> _editarSolicitacao() async {
     final editada = await Navigator.of(context).push<Solicitacao>(
       MaterialPageRoute<Solicitacao>(
@@ -118,6 +125,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Abre o formulário preenchido com os itens ativos para repetir a solicitação.
   Future<void> _repetirSolicitacao() async {
     final fallbackId = DateTime.now().millisecondsSinceEpoch % 1000000;
     final nova = await Navigator.of(context).push<Solicitacao>(
@@ -138,7 +146,41 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     Navigator.of(context).pop(nova);
   }
 
+  /// Cancela um item individual removendo-o localmente e enviando os itens restantes à API (ou fila offline).
   Future<void> _cancelarItem(int indiceItem) async {
+    // 1. Impede cancelar a última linha ativa (a API exige pelo menos 1 item no PUT).
+    final ativosCount = _solicitacao.itens
+        .where((i) => i.status != 'cancelado')
+        .length;
+    if (ativosCount <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Esta é a única linha da solicitação. Para removê-la, use "Cancelar solicitação".',
+          ),
+          backgroundColor: CoresAquisio.aviso,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    // 2. Bloqueia remoção remota caso a solicitação criada offline ainda não tenha idServidor.
+    if (_solicitacao.idServidor == null &&
+        !AquisioRepository.instance.modoTesteOffline) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Esta solicitação ainda aguarda envio. Cancele itens depois da sincronização.',
+          ),
+          backgroundColor: CoresAquisio.aviso,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    // 3. Pede confirmação explícita ao usuário antes de remover o item da solicitação.
     final item = _solicitacao.itens[indiceItem];
     final nomeProduto = item.produto?.nome ?? 'Item sem produto no catálogo';
 
@@ -157,7 +199,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
           ),
         ),
         content: Text(
-          'Deseja realmente cancelar o item "$nomeProduto"? O item permanecerá registrado no histórico da solicitação como cancelado.',
+          'Deseja realmente cancelar o item "$nomeProduto"? Ele será removido desta solicitação.',
           style: const TextStyle(
             fontSize: 13.5,
             height: 1.45,
@@ -186,11 +228,14 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     final novosItens = List<SolicitacaoItem>.from(_solicitacao.itens)
       ..removeAt(indiceItem);
 
+    // 4. Monta cópia atualizada preservando metadados (exercicio e solicitanteId) para o SQLite.
     final atualizada = Solicitacao(
       idLocal: _solicitacao.idLocal,
       idServidor: _solicitacao.idServidor,
       numero: _solicitacao.numero,
+      exercicio: _solicitacao.exercicio,
       departamentoId: _solicitacao.departamentoId,
+      solicitanteId: _solicitacao.solicitanteId,
       solicitanteNome: _solicitacao.solicitanteNome,
       justificativa: _solicitacao.justificativa,
       status: _solicitacao.status,
@@ -202,17 +247,20 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       itens: novosItens,
     );
 
-    if (!widget.semConexao &&
-        !AquisioRepository.instance.modoTesteOffline &&
+    // 5. Envia ao servidor; sem internet, o repository grava o rascunho na fila FIFO e retorna.
+    var resultado = atualizada;
+
+    if (!AquisioRepository.instance.modoTesteOffline &&
         _solicitacao.idServidor != null) {
       final idServidor = _solicitacao.idServidor!;
+      // Envia apenas os itens restantes; o servidor remove o item omitido (soft-delete).
       final itensAtivos = novosItens
           .where((i) => i.status != 'cancelado')
           .map((i) => i.toApiMap())
           .toList();
       if (itensAtivos.isNotEmpty) {
         try {
-          await AquisioRepository.instance.atualizarSolicitacao(
+          resultado = await AquisioRepository.instance.atualizarSolicitacao(
             idServidor,
             {
               'justificativa': _solicitacao.justificativa,
@@ -221,6 +269,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
             rascunho: atualizada,
           );
         } on AuthApiException catch (e) {
+          // Erros de regra/validação do servidor interrompem; erro de rede já caiu na fila.
           if (!e.semConexao && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -245,9 +294,10 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       }
     }
 
+    // 6. Atualiza o estado local da tela, propaga para a lista pai e exibe confirmação.
     if (!mounted) return;
-    setState(() => _solicitacao = atualizada);
-    widget.aoAtualizarSolicitacao?.call(atualizada);
+    setState(() => _solicitacao = resultado);
+    widget.aoAtualizarSolicitacao?.call(resultado);
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -258,6 +308,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Cancela a solicitação inteira mediante motivo obrigatório (online ou na fila offline).
   Future<void> _cancelarSolicitacao() async {
     final motivoCtrl = TextEditingController();
     String? erroMotivo;
@@ -422,19 +473,23 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Indica se o item já avançou para cotação, ordem de compra ou conclusão.
   bool _itemEmAndamentoCompras(SolicitacaoItem item) {
     return item.status == 'em_cotacao' ||
         item.status == 'em_ordem' ||
         item.status == 'concluido';
   }
 
+  /// Verifica se a solicitação autorizada ainda permite retirada de autorização.
   bool _podeRetirarAutorizacao(Solicitacao sol) {
     if (!widget.sessao.podeAutorizarSolicitacoes) return false;
     if (sol.status != 'autorizado') return false;
     return !sol.itens.any(_itemEmAndamentoCompras);
   }
 
+  /// Autoriza a solicitação na API (exigindo conexão) e atualiza a tela.
   Future<void> _autorizarSolicitacao() async {
+    // Autorizações exigem comunicação imediata com a API (nunca vão para fila offline).
     if (widget.semConexao) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -511,6 +566,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Retira a autorização da solicitação na API (exigindo conexão) após confirmação.
   Future<void> _retirarAutorizacaoSolicitacao() async {
     if (widget.semConexao) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -592,6 +648,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Monta a visualização completa da solicitação com dados gerais, itens e ações.
   @override
   Widget build(BuildContext context) {
     final sol = _solicitacao;
@@ -666,6 +723,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Banner informativo exibido quando o aparelho está sem conexão com a API.
   Widget _painelAvisoOffline() {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -694,6 +752,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Card com código, status, solicitante, datas, justificativa e motivo de cancelamento.
   Widget _cartaoDadosGerais(Solicitacao sol) {
     return BlocoColapsavel(
       headerKey: const Key('cabecalho_dados_solicitacao'),
@@ -754,6 +813,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Linha auxiliar de rótulo e valor exibida nos dados gerais.
   Widget _linhaInformacao(String rotulo, String valor) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -784,6 +844,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Card com a listagem dos itens da solicitação.
   Widget _cartaoItensSolicitados(Solicitacao sol) {
     return BlocoColapsavel(
       headerKey: const Key('cabecalho_itens_solicitacao'),
@@ -801,6 +862,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Linha de detalhe de um item com produto, quantidade, observação e ação de cancelar item.
   Widget _linhaItemDetalhe(
     SolicitacaoItem item, {
     required int indice,
@@ -868,7 +930,6 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
                         color: CoresAquisio.primaria,
                       ),
                     ),
-                    PilulaStatusCompra(status: item.status),
                   ],
                 ),
                 if (item.observacao != null &&
@@ -907,6 +968,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
+  /// Barra inferior com ações disponíveis conforme status, perfil e modo autorização.
   Widget _barraAcoesInferior(Solicitacao sol) {
     if (widget.modoAutorizacao) {
       return Column(

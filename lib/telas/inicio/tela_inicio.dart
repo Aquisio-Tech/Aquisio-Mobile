@@ -62,36 +62,53 @@ class TelaInicio extends StatefulWidget {
   State<TelaInicio> createState() => _TelaInicioState();
 }
 
+/// Estado central da tela inicial que mantém listas em memória, conectividade e navegação entre abas.
 class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
+  // =========================================================================
+  // ESTADO DA TELA PRINCIPAL (gerenciamento centralizado via setState)
+  // =========================================================================
+  /// Sessão autenticada atual (pode ser atualizada ao trocar unidade ou sincronizar).
   late Sessao _sessao;
+
+  /// Indica se o aparelho está sem conectividade ativa com a API.
   late bool _semConexao;
+
+  /// Listas principais compartilhadas por parâmetros com as abas filhas (lifting state up).
   late List<Solicitacao> _solicitacoesDepartamento;
   late List<Notificacao> _notificacoes;
   late List<OrdemCompra> _ordensCompra;
   late List<OpcaoEstabelecimento> _estabelecimentos;
 
+  /// Aba atualmente selecionada no menu inferior e filtros iniciais de navegação.
   int _indiceAba = 0;
   String? _filtroStatusSolicitacao;
   AbaModuloAutorizacao? _abaAutorizacoesSelecionada;
+
+  // Controles de sincronização, sondagem periódica de rede e redirecionamento por HTTP 401.
   bool _sincronizando = false;
   bool _verificandoConexao = false;
   DateTime _ultimaVerificacaoConexao = DateTime.fromMillisecondsSinceEpoch(0);
   bool _redirecionandoSessaoExpirada = false;
   Timer? _monitorConexao;
 
+  /// Configura observador, sessão expirada, callbacks FCM, primeira sincronização e monitor de rede.
   @override
   void initState() {
     super.initState();
+    // 1. Observa ciclo de vida do app (ex.: voltar do segundo plano).
     WidgetsBinding.instance.addObserver(this);
     _sessao = widget.sessao;
     _semConexao = widget.semConexaoInicial ?? false;
     _estabelecimentos = List<OpcaoEstabelecimento>.from(
       widget.estabelecimentos,
     );
+
+    // 2. Redireciona ao login se qualquer chamada autenticada devolver HTTP 401.
     AuthApiClient.aoExpirarSessao = (mensagem) {
       _tratarSessaoExpirada(mensagem);
     };
 
+    // 3. Em modo real, dispara a primeira sincronização após o 1º frame ser desenhado.
     if (AquisioRepository.instance.modoTesteOffline) {
       _solicitacoesDepartamento = widget.solicitacoesIniciais ?? [];
       _atualizarRecentesDoDepartamento();
@@ -113,6 +130,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       });
     }
 
+    // 4. Escuta pushes recebidos com o app aberto para atualizar o sino na hora.
     NotificacaoSistemaService.instance.aoReceberNotificacaoPush =
         (notificacao) {
           if (!mounted) return;
@@ -124,12 +142,15 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           });
         };
 
+    // 5. Escuta toques em notificações da barra do Android (marca lida + navega).
     NotificacaoSistemaService.instance.aoTocarNotificacaoSistema =
         (notificacao, tipo) {
           if (!mounted) return;
+          _marcarComoLidaAoTocarNaBarra(notificacao.id);
           _abrirDestinoNotificacao(notificacao, tipoDisparo: tipo);
         };
 
+    // 6. Inscreve o aparelho nos tópicos FCM do usuário/empresa e checa abertura por toque.
     NotificacaoSistemaService.instance.inicializarParaSessao(_sessao).then((_) {
       if (!mounted) return;
       setState(() {});
@@ -156,6 +177,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
   }
 
+  /// Limpa callbacks globais, observador de ciclo de vida e timer ao destruir a tela.
   @override
   void dispose() {
     if (AuthApiClient.aoExpirarSessao != null) {
@@ -168,6 +190,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  /// Invalida a sessão expirada (401) preservando a fila offline e retorna ao login.
   Future<void> _tratarSessaoExpirada([String? mensagem]) async {
     if (_redirecionandoSessaoExpirada || !mounted) return;
     _redirecionandoSessaoExpirada = true;
@@ -186,6 +209,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Revalida conectividade ao retornar com o app do segundo plano.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
@@ -195,6 +219,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
   }
 
+  /// Verifica se a API está acessível via `GET /sanctum/csrf-cookie`.
   Future<bool> _possuiInternetAtiva() async {
     try {
       return await AquisioRepository.instance.verificarConexaoApi();
@@ -233,6 +258,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
   }
 
+  /// Renderiza um ícone SVG da pasta de assets com tamanho e cor configuráveis.
   Widget _iconeSvg(String nomeArquivo, {double tamanho = 18, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$nomeArquivo',
@@ -243,9 +269,11 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Indica se a aba Autorizações deve aparecer no menu inferior para o perfil atual.
   bool get _exibeAbaAutorizacoes =>
       _sessao.podeAutorizarSolicitacoes || _sessao.podeAutorizarOrdensCompra;
 
+  /// Filtra apenas as notificações destinadas ao usuário autenticado.
   List<Notificacao> get _notificacoesVisiveis => [
     for (final n in _notificacoes)
       if (NotificacaoSistemaService.notificacaoDestinadaAoUsuario(
@@ -257,21 +285,27 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         n,
   ];
 
+  /// Quantidade de notificações visíveis ainda não lidas (badge do sino).
   int get _naoLidas => _notificacoesVisiveis.where((n) => !n.lida).length;
 
+  /// Conta solicitações do departamento em um determinado [status].
   int _contarPorStatus(String status) =>
       _solicitacoesDepartamento.where((s) => s.status == status).length;
 
+  /// Quantidade de solicitações locais aguardando sincronização ou com erro.
   int get _aguardandoEnvio =>
       _solicitacoesDepartamento.where((s) => s.pendenteSincronizacao).length;
 
+  /// Solicitações abertas já sincronizadas prontas para autorização do gerente.
   int get _solicitacoesPendentesAutorizacaoCount => _solicitacoesDepartamento
       .where((s) => s.status == 'aberto' && !s.pendenteSincronizacao)
       .length;
 
+  /// Quantidade de ordens de compra abertas aguardando autorização.
   int get _ordensCompraPendentes =>
       _ordensCompra.where((o) => o.status == 'aberto').length;
 
+  /// Total de pendências de autorização (solicitações + ordens) conforme permissão do usuário.
   int get _totalPendenciasAutorizacao {
     int total = 0;
     if (_sessao.podeAutorizarSolicitacoes) {
@@ -283,6 +317,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     return total;
   }
 
+  /// Primeiro nome do usuário exibido na saudação do dashboard.
   String get _primeiroNome {
     final partes = _sessao.nome.trim().split(RegExp(r'\s+'));
     return partes.isNotEmpty && partes.first.isNotEmpty
@@ -290,6 +325,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         : 'Colaborador';
   }
 
+  /// Rótulo amigável do perfil/cargo exibido no cartão de boas-vindas.
   String get _rotuloPerfil {
     if (_sessao.podeAutorizarOrdensCompra && _sessao.perfil == 'gerente') {
       return 'Gerente de Compras';
@@ -304,6 +340,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     };
   }
 
+  /// Formata horário no padrão `HH:MM` para exibir a última sincronização.
   String _formatarHorario(DateTime? data) {
     final alvo = data ?? DateTime.now();
     final h = alvo.hour.toString().padLeft(2, '0');
@@ -311,7 +348,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     return '$h:$m';
   }
 
+  // =========================================================================
+  // SINCRONIZAÇÃO COM A API E FILA OFFLINE
+  // =========================================================================
+  /// Envia pendências locais, sincroniza catálogo, solicitações, notificações e ordens via `Future.wait`.
   Future<void> _sincronizarAgora({bool silencioso = false}) async {
+    // 1. Se estiver no modo de teste sem rede, apenas informa o usuário.
     if (_semConexao && AquisioRepository.instance.modoTesteOffline) {
       if (!silencioso) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -327,6 +369,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       return;
     }
 
+    // 2. Ativa indicador visual de sincronização na faixa superior.
     setState(() => _sincronizando = true);
 
     if (AquisioRepository.instance.modoTesteOffline) {
@@ -364,6 +407,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
 
     try {
+      // 3. Reenvia solicitações pendentes locais antes de baixar a lista atualizada.
       final pendentesLocais = _solicitacoesDepartamento
           .where((s) => s.pendenteSincronizacao)
           .toList();
@@ -373,17 +417,20 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         try {
           final idServidor = pendente.idServidor;
           if (idServidor == null) {
+            // Rascunho criado offline: envia POST /solicitacoes.
             await AquisioRepository.instance.criarSolicitacao(
               pendente,
               usuarioSolicitanteId: _sessao.usuarioId,
             );
           } else if (pendente.status == 'cancelado') {
+            // Cancelamento feito offline: envia PUT com motivo.
             await AquisioRepository.instance.cancelarSolicitacao(
               pendente,
               motivo:
                   pendente.motivoCancelamento ?? 'Cancelado em modo offline.',
             );
           } else {
+            // Edição feita offline: envia PUT /solicitacoes/{id}.
             await AquisioRepository.instance.atualizarSolicitacao(
               idServidor,
               pendente.toApiMap(usuarioSolicitanteId: _sessao.usuarioId),
@@ -391,6 +438,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
             );
           }
         } catch (_) {
+          // Guarda o item caso falhe para não sumir da lista local após o refresh.
           falhasLocais.add(pendente);
         }
       }
@@ -401,6 +449,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       late final List<Solicitacao> solicitacoesRemotas;
       late final List<Notificacao> notificacoesRemotas;
 
+      // 4. Dispara todas as consultas em paralelo (catálogo, solicitações, notificações, unidades e OCs).
       await Future.wait([
         AquisioRepository.instance.sincronizarCatalogo(),
         AquisioRepository.instance.listarSolicitacoes().then(
@@ -445,6 +494,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       await TokenStorage.instance.atualizarSessao(sessaoAtualizada);
       if (!mounted) return;
 
+      // Mantém em tela eventuais pendências que falharam para não perdê-las após o refresh.
       final solicitacoesMescladas = List<Solicitacao>.from(solicitacoesRemotas);
       for (final falha in falhasLocais.reversed) {
         final idFalha = falha.idServidor;
@@ -460,6 +510,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         solicitacoesMescladas.insert(0, falha);
       }
 
+      // 5. Atualiza listas na tela, cache de recentes e dispara avisos locais pós-sincronização.
       setState(() {
         _sincronizando = false;
         _semConexao = false;
@@ -495,12 +546,14 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       }
     } on AuthApiException catch (e) {
       if (!mounted) return;
+      // Token expirado durante o refresh: força novo login preservando a fila offline.
       if (e.statusCode == 401) {
         await _tratarSessaoExpirada(e.message);
         return;
       }
       setState(() {
         _sincronizando = false;
+        // Só muda a faixa para "Sem conexão" se foi queda real (não lentidão/timeout).
         if (e.semConexao && !e.porTimeout) {
           _semConexao = true;
         }
@@ -535,6 +588,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
   }
 
+  /// Abre a seleção de estabelecimento (exigindo conexão) e recarrega os dados da nova unidade.
   Future<void> _trocarEstabelecimento() async {
     if (_semConexao) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -583,6 +637,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Calcula os próximos IDs locais/numéricos usados apenas no modo de teste offline.
   (int, int?) _calcularProximosIds() {
     final proximoIdLocal = _solicitacoesDepartamento.isEmpty
         ? 1
@@ -599,6 +654,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     return (proximoIdLocal, proximoNumero);
   }
 
+  /// Navega para a aba da Central de Autorizações, selecionando opcionalmente a sub-aba.
   void _irParaAutorizacoes({AbaModuloAutorizacao? aba}) {
     final idx = MenuNavegacao.abasVisiveis(
       exibirAutorizacoes: _exibeAbaAutorizacoes,
@@ -613,6 +669,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
   }
 
+  /// Navega para a aba Solicitações aplicando um filtro inicial de status quando informado.
   void _irParaSolicitacoes({String? status}) {
     setState(() {
       _filtroStatusSolicitacao = status;
@@ -620,6 +677,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     });
   }
 
+  /// Abre o formulário de nova solicitação (ou repetição) e insere o retorno no topo da lista.
   Future<void> _abrirFormularioNovaSolicitacao({
     Solicitacao? solicitacaoBaseRepeticao,
   }) async {
@@ -659,6 +717,41 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  // =========================================================================
+  // NOTIFICAÇÕES (BARRA DO SISTEMA E CENTRAL IN-APP)
+  // =========================================================================
+  /// Marca uma notificação sincronizada da API como lida ao tocar na barra do sistema.
+  void _marcarComoLidaAoTocarNaBarra(int id) {
+    // Ignora IDs locais sintéticos que não existem na lista sincronizada da API.
+    final existente = _notificacoes.where((n) => n.id == id).firstOrNull;
+    if (existente == null || existente.lida) return;
+
+    if (!AquisioRepository.instance.modoTesteOffline) {
+      AquisioRepository.instance.marcarNotificacaoLida(id).ignore();
+    }
+
+    setState(() {
+      _notificacoes = [
+        for (final n in _notificacoes)
+          if (n.id == id)
+            Notificacao(
+              id: n.id,
+              assunto: n.assunto,
+              mensagem: n.mensagem,
+              categoria: n.categoria,
+              lida: true,
+              data: n.data,
+              dataLeitura: DateTime.now(),
+              referenciaTipo: n.referenciaTipo,
+              referenciaId: n.referenciaId,
+              destinatarioId: n.destinatarioId,
+            )
+          else
+            n,
+      ];
+    });
   }
 
   /// Roteia o toque em uma notificação (barra do celular ou central interna)
@@ -776,6 +869,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
   }
 
+  /// Exibe a central de notificações em modal inferior com marcação de leitura online/offline.
   void _abrirCentralNotificacoes() {
     showModalBottomSheet<void>(
       context: context,
@@ -956,6 +1050,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Confirma o logout avisando sobre pendências offline, encerra a sessão e limpa a pilha.
   Future<void> _confirmarSaida() async {
     final pendentes = _aguardandoEnvio;
 
@@ -1007,6 +1102,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Monta a estrutura principal com cabeçalho, faixa de status, corpo da aba e menu inferior.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1133,6 +1229,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Faixa superior com status de conexão (Conectado/Sem conexão) e botão Atualizar.
   Widget _faixaConexaoESincronizacao() {
     final horario = _formatarHorario(_sessao.ultimaSincronizacao);
 
@@ -1232,6 +1329,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Seleciona o conteúdo correspondente à aba ativa no menu inferior.
   Widget _construirCorpoAba() {
     final abas = MenuNavegacao.abasVisiveis(
       exibirAutorizacoes: _exibeAbaAutorizacoes,
@@ -1251,6 +1349,10 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
 
   /// Painel principal (Dashboard) com resumo do usuário, indicadores por status
   /// de Solicitações, Ordens de Compra e atalhos de autorização conforme o perfil.
+  // =========================================================================
+  // ABA INÍCIO (DASHBOARD) E ABA PERFIL
+  // =========================================================================
+  /// Aba inicial (dashboard) com boas-vindas, indicadores, pendências e movimentações recentes.
   Widget _abaInicio() {
     return RefreshIndicator(
       color: CoresAquisio.primaria,
@@ -1317,6 +1419,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Card de boas-vindas com saudação, perfil, departamento e unidade atual.
   Widget _cartaoBoasVindas() {
     final nomeDepto = _sessao.departamentoNome ?? 'Não informado';
 
@@ -1448,6 +1551,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Grade com os contadores clicáveis de solicitações (Abertas, Autorizadas, Concluídas e Aguardando envio).
   Widget _gradeStatusSolicitacoes() {
     final abertas = _contarPorStatus('aberto');
     final autorizadas = _contarPorStatus('autorizado');
@@ -1515,6 +1619,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Card individual de indicador numérico clicável na grade de status.
   Widget _cartaoIndicadorStatus({
     required String rotulo,
     required String valor,
@@ -1595,6 +1700,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Abre a listagem completa de ordens de compra.
   void _abrirOrdensCompra() {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -1609,6 +1715,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Card com resumo das ordens de compra abertas e autorizadas.
   Widget _cartaoResumoOrdensCompra() {
     final autorizadas = _ordensCompra
         .where((o) => o.status == 'autorizado')
@@ -1677,6 +1784,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Seção com atalhos para solicitações e ordens aguardando autorização do gestor.
   Widget _secaoAutorizacoesPendentes() {
     return Column(
       children: [
@@ -1707,6 +1815,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Card de atalho clicável para abrir uma fila específica de autorizações.
   Widget _cartaoAtalhoPendencia({
     required String titulo,
     required String subtitulo,
@@ -1782,6 +1891,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Lista as 3 movimentações mais recentes de solicitações no dashboard.
   Widget _cartaoSolicitacoesRecentes() {
     final recentes = _solicitacoesDepartamento.take(3).toList();
 
@@ -1802,6 +1912,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Linha resumida de solicitação exibida no bloco de movimentações recentes.
   Widget _linhaSolicitacao(Solicitacao sol) {
     final codigo = sol.codigoFormatado ?? 'Rascunho local';
     final aguardaEnvio = sol.pendenteSincronizacao;
@@ -1848,6 +1959,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Abre os detalhes da solicitação selecionada e propaga alterações para a lista principal.
   void _abrirDetalhesSolicitacao(Solicitacao sol) {
     final (proximoIdLocal, proximoNumero) = _calcularProximosIds();
     Navigator.of(context).push(
@@ -1864,6 +1976,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Botão de ação rápida exibido no cabeçalho de blocos colapsáveis.
   Widget _botaoAcaoSecao(String acaoRotulo, VoidCallback aoTocarAcao) {
     return TextButton(
       onPressed: aoTocarAcao,
@@ -1880,6 +1993,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Recalcula os 5 produtos mais recentes do departamento para o catálogo em memória.
   void _atualizarRecentesDoDepartamento() {
     final ids = SolicitacaoRepository.extrairIdsRecentesDoDepartamento(
       _solicitacoesDepartamento,
@@ -1889,10 +2003,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     CatalogoProdutosPadrao.atualizarCache(idsRecentes: ids);
   }
 
+  /// Aba de consulta ao catálogo de produtos incorporada na navegação principal.
   Widget _abaProdutosInicial() {
     return const TelaBuscaProdutos(incorporada: true);
   }
 
+  /// Aba de listagem e gerenciamento de solicitações incorporada na tela inicial.
   Widget _abaSolicitacoesInicial() {
     return TelaSolicitacoes(
       sessao: _sessao,
@@ -1909,6 +2025,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Atualiza ou insere uma solicitação na lista de estado e dispara notificações locais quando aplicável.
   void _atualizarSolicitacaoNaLista(Solicitacao atualizada) {
     setState(() {
       final idx = _solicitacoesDepartamento.indexWhere((s) {
@@ -1936,6 +2053,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         .ignore();
   }
 
+  /// Atualiza uma ordem de compra na lista de estado após alteração de status.
   void _atualizarOrdemNaLista(OrdemCompra atualizada) {
     setState(() {
       final idx = _ordensCompra.indexWhere((o) => o.id == atualizada.id);
@@ -1955,6 +2073,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         .ignore();
   }
 
+  /// Aba da Central de Autorizações incorporada na tela inicial.
   Widget _abaAutorizacoesInicial() {
     return TelaAutorizacoes(
       sessao: _sessao,
@@ -1969,6 +2088,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Aba Perfil com dados do usuário, troca de unidade, senha, notificações e logout.
   Widget _abaPerfil() {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -2130,6 +2250,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
+  /// Resumo exibido abaixo de "Notificações no celular" na aba Perfil conforme perfil e status.
   String _subtituloNotificacoesPerfil() {
     final servico = NotificacaoSistemaService.instance;
     if (!servico.notificacoesAtivas) {
@@ -2144,6 +2265,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     return 'Solicitações: ${servico.frequenciaStatus.rotulo}';
   }
 
+  /// Abre as preferências de notificação e atualiza o resumo exibido no Perfil ao retornar.
   Future<void> _abrirPreferenciasNotificacao() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -2157,6 +2279,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
+  /// Linha de exibição de dado cadastral no cartão do Perfil.
   Widget _linhaDadoPerfil(String rotulo, String valor) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -137,25 +137,32 @@ class NotificacaoSistemaService {
         'topico_padrao': topicoPadrao,
       };
 
+  // Preferências locais de ativação e frequências (carregadas do arquivo JSON).
   bool _notificacoesAtivas = true;
   FrequenciaNotificacaoStatus _frequenciaStatus =
       FrequenciaNotificacaoStatus.imediata;
   FrequenciaResumoGerente _frequenciaResumoGerente =
       FrequenciaResumoGerente.duasVezesAoDia;
 
+  // Controle de horários dos últimos disparos para respeitar os intervalos.
   DateTime? _ultimoDisparoStatus;
   DateTime? _ultimoDisparoResumoGerente;
+
+  // Identificadores e estado atual de inscrição do Firebase Cloud Messaging (FCM).
   String? _tokenFcm;
   String _topicoFcm = topicoPadrao;
   String? _topicoEmpresa;
   String? _topicoUsuario;
   bool _listenerNativoConfigurado = false;
 
+  /// Conjunto dos tópicos FCM em que o aparelho está inscrito nesta sessão.
   final Set<String> _topicosInscritos = <String>{topicoPadrao};
 
   /// Quando `true`, os avisos de mudança de status e de notificação nova chegam
   /// por push do servidor (Firebase) e o app não gera o aviso local equivalente.
   bool pushServidorAtivo = true;
+
+  // Mapas de estado anterior e IDs já exibidos para evitar notificações duplicadas.
   final Map<int, String> _ultimoStatusSolicitacao = <int, String>{};
   final Map<int, String> _ultimoStatusOrdem = <int, String>{};
   final Set<int> _idsNotificacoesApiExibidas = <int>{};
@@ -263,10 +270,19 @@ class NotificacaoSistemaService {
             t != topicoIndividual &&
             t != topicoEmpresaAtual,
       )
-      ..add(topicoPadrao)
-      ..add(topicoIndividual);
-    if (topicoEmpresaAtual != null) {
-      _topicosInscritos.add(topicoEmpresaAtual);
+      ..add(topicoPadrao);
+
+    // Só inscreve nos tópicos pessoais quando as notificações estiverem ativadas.
+    if (_notificacoesAtivas) {
+      _topicosInscritos.add(topicoIndividual);
+      if (topicoEmpresaAtual != null) {
+        _topicosInscritos.add(topicoEmpresaAtual);
+      }
+    } else {
+      _topicosInscritos.remove(topicoIndividual);
+      if (topicoEmpresaAtual != null) {
+        _topicosInscritos.remove(topicoEmpresaAtual);
+      }
     }
 
     if (Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -287,8 +303,9 @@ class NotificacaoSistemaService {
           'empresaId': empresaId,
           'topico': topicoPadrao,
           'topicoPadrao': topicoPadrao,
-          'topicoEmpresa': ?topicoEmpresaAtual,
-          'topicoUsuario': topicoIndividual,
+          if (_notificacoesAtivas && topicoEmpresaAtual != null)
+            'topicoEmpresa': topicoEmpresaAtual,
+          'topicoUsuario': _notificacoesAtivas ? topicoIndividual : null,
           'topicos': _topicosInscritos.toList(),
         },
       );
@@ -296,6 +313,14 @@ class NotificacaoSistemaService {
         _tokenFcm = resp['tokenFcm'].toString();
       }
     } catch (_) {}
+
+    // Reconcilia inscrições antigas persistidas no dispositivo quando desativado.
+    if (!_notificacoesAtivas) {
+      await cancelarInscricaoTopico(topicoIndividual);
+      if (topicoEmpresaAtual != null) {
+        await cancelarInscricaoTopico(topicoEmpresaAtual);
+      }
+    }
   }
 
   /// Inscreve o dispositivo em um tópico FCM adicional mantendo sempre `aquisio-default`.
@@ -338,6 +363,7 @@ class NotificacaoSistemaService {
   /// Desvincula os tópicos FCM individuais do usuário e da empresa ao fazer logout,
   /// mantendo apenas o tópico global `aquisio-default` (avisos de manutenção).
   Future<void> encerrarSessaoUsuario() async {
+    // 1. Guarda referências atuais e zera estado em memória antes de desinscrever.
     final topicoAntigo = _topicoUsuario;
     final topicoEmpresaAntigo = _topicoEmpresa;
     _topicoUsuario = null;
@@ -348,6 +374,7 @@ class NotificacaoSistemaService {
     if (topicoEmpresaAntigo != null) {
       await cancelarInscricaoTopico(topicoEmpresaAntigo);
     }
+    // 2. Por segurança, remove qualquer outro tópico de usuário/empresa ainda inscrito.
     for (final t
         in _topicosInscritos
             .where(
@@ -358,21 +385,26 @@ class NotificacaoSistemaService {
             .toList()) {
       await cancelarInscricaoTopico(t);
     }
+    // 3. Limpa caches de controle de status e IDs já exibidos para a próxima sessão.
     _ultimoStatusSolicitacao.clear();
     _ultimoStatusOrdem.clear();
     _idsNotificacoesApiExibidas.clear();
   }
 
+  /// Registra o listener do MethodChannel para receber eventos FCM vindos do Android (Kotlin).
   void _configurarEscutaFcmNativo() {
+    // Evita registrar múltiplos handlers duplicados no canal nativo.
     if (_listenerNativoConfigurado) return;
     _listenerNativoConfigurado = true;
 
     _canal.setMethodCallHandler((call) async {
+      // 1. Firebase gerou ou renovou o token FCM do aparelho.
       if (call.method == 'onNovoTokenFcm') {
         final args = call.arguments;
         if (args is Map && args['tokenFcm'] != null) {
           _tokenFcm = args['tokenFcm'].toString();
         }
+      // 2. Push recebido com o app em primeiro plano: registra no histórico e atualiza o sino.
       } else if (call.method == 'onMensagemFcmRecebida') {
         final args = call.arguments;
         if (args is Map) {
@@ -411,9 +443,11 @@ class NotificacaoSistemaService {
             'referencia_id': args['referenciaId'],
             'destinatario_id': args['destinatarioId'],
           });
+          // Marca como exibida para evitar disparo local repetido quando a API sincronizar.
           _idsNotificacoesApiExibidas.add(id);
           aoReceberNotificacaoPush?.call(notif);
         }
+      // 3. Usuário tocou em uma notificação na barra do Android.
       } else if (call.method == 'onNotificacaoTocada') {
         final args = call.arguments;
         if (args is Map) {
@@ -424,6 +458,7 @@ class NotificacaoSistemaService {
     });
   }
 
+  /// Converte os dados do Intent nativo em [Notificacao] e aciona o callback de navegação.
   void _processarToqueNat(Map<dynamic, dynamic> args) {
     final id =
         int.tryParse(args['id']?.toString() ?? '') ??
@@ -431,6 +466,7 @@ class NotificacaoSistemaService {
     final titulo = (args['titulo'] ?? 'AQUISIO Mobile').toString();
     final mensagem = (args['mensagem'] ?? '').toString();
     final tipo = args['tipo']?.toString();
+    // Quando o payload não informa categoria explícita, deduz pelo título da notificação.
     final categoria =
         (args['categoria'] ??
                 (titulo.toLowerCase().contains('ordem')
@@ -503,10 +539,26 @@ class NotificacaoSistemaService {
     return notificacao;
   }
 
-  /// Ativa ou desativa as notificações operacionais na barra do dispositivo.
+  /// Ativa ou desativa as notificações operacionais na barra do dispositivo,
+  /// atualizando as inscrições pessoais no Firebase (mantendo `aquisio-default`).
   Future<void> definirNotificacoesAtivas(bool ativas) async {
     _notificacoesAtivas = ativas;
     await _salvarPreferencias();
+
+    final topicosPessoais = <String>{
+      if (_topicoUsuario != null && _topicoUsuario!.isNotEmpty)
+        _topicoUsuario!,
+      if (_topicoEmpresa != null && _topicoEmpresa!.isNotEmpty)
+        _topicoEmpresa!,
+    };
+
+    for (final topico in topicosPessoais) {
+      if (ativas) {
+        await inscreverTopico(topico);
+      } else {
+        await cancelarInscricaoTopico(topico);
+      }
+    }
   }
 
   /// Atualiza a frequência de alertas de atualização de status (Solicitações e OCs).
@@ -578,10 +630,12 @@ class NotificacaoSistemaService {
     List<Solicitacao> solicitacoes = const [],
     List<OrdemCompra> ordensCompra = const [],
   }) {
+    // Avisos globais de manutenção (tópico aquisio-default) são exibidos para todos os perfis.
     if (ehNotificacaoManutencao(n)) {
       return true;
     }
 
+    // Descarta notificações endereçadas explicitamente a outro usuário.
     if (n.destinatarioId != null && n.destinatarioId != sessao.usuarioId) {
       return false;
     }
@@ -624,6 +678,7 @@ class NotificacaoSistemaService {
       final statusAnterior = _ultimoStatusSolicitacao[chave];
       _ultimoStatusSolicitacao[chave] = novoStatus;
 
+      // Com pushServidorAtivo ligado, evita duplicar na barra o aviso já enviado pelo FCM.
       final ehSolicitante = sessao == null || s.pertenceAoSolicitante(sessao);
       if (!pushServidorAtivo &&
           ehSolicitante &&
@@ -884,6 +939,7 @@ class NotificacaoSistemaService {
     } catch (_) {}
   }
 
+  /// Insere o disparo no topo da lista mantendo no máximo os 30 últimos registros.
   void _adicionarAoHistorico(DisparoNotificacaoSistema registro) {
     _historicoDisparos.insert(0, registro);
     if (_historicoDisparos.length > 30) {
@@ -891,6 +947,7 @@ class NotificacaoSistemaService {
     }
   }
 
+  /// Verifica se o intervalo mínimo configurado para avisos de status já foi atingido.
   bool _podeDispararStatus(DateTime agora) {
     if (_frequenciaStatus == FrequenciaNotificacaoStatus.imediata) return true;
     if (_ultimoDisparoStatus == null) return true;
@@ -898,12 +955,14 @@ class NotificacaoSistemaService {
         _frequenciaStatus.intervaloMinimo;
   }
 
+  /// Verifica se o intervalo mínimo configurado para o resumo do gerente já foi atingido.
   bool _podeDispararResumoGerente(DateTime agora) {
     if (_ultimoDisparoResumoGerente == null) return true;
     return agora.difference(_ultimoDisparoResumoGerente!) >=
         _frequenciaResumoGerente.intervaloMinimo;
   }
 
+  /// Converte o código técnico de status (snake_case) em rótulo legível para notificações.
   static String _rotuloStatus(String status) {
     return switch (status.toLowerCase()) {
       'aberto' => 'Aberta',
@@ -939,6 +998,7 @@ class NotificacaoSistemaService {
     } catch (_) {}
   }
 
+  /// Grava as preferências de notificação em JSON no diretório temporário do sistema.
   Future<void> _salvarPreferencias() async {
     if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     try {

@@ -105,6 +105,7 @@ class SolicitacaoRepository {
       final batchItens = txn.batch();
       for (final item in servidor) {
         final idSrv = item.idServidor;
+        // Preserva edições locais ainda não enviadas antes de sobrescrever o cache.
         if (idSrv != null && idsPendentes.contains(idSrv)) {
           continue;
         }
@@ -196,6 +197,7 @@ class SolicitacaoRepository {
     if (modoTesteOffline) return const [];
 
     try {
+      // 1. Baixa todas as solicitações visíveis para o perfil/departamento na API.
       final json = await api.get(
         '/solicitacoes',
         queryParameters: const {'per_page': 'all'},
@@ -211,6 +213,7 @@ class SolicitacaoRepository {
         }
       }
 
+      // 2. Atualiza os 5 produtos pedidos recentemente pelo departamento.
       CatalogoProdutosPadrao.atualizarCache(
         idsRecentes: extrairIdsRecentesDoDepartamento(
           solicitacoes,
@@ -220,6 +223,7 @@ class SolicitacaoRepository {
       );
 
       if (usarBancoLocal) {
+        // 3. Atualiza o cache no SQLite preservando edições offline pendentes e lê de volta.
         await substituirSincronizadas(solicitacoes);
         final locais = await listar();
         CatalogoProdutosPadrao.atualizarCache(
@@ -239,6 +243,7 @@ class SolicitacaoRepository {
       });
       return solicitacoes;
     } on AuthApiException catch (e) {
+      // Sem internet: devolve a cópia salva no SQLite (incluindo pendências locais).
       if (e.semConexao && usarBancoLocal) {
         final locais = await listar();
         CatalogoProdutosPadrao.atualizarCache(
@@ -274,6 +279,7 @@ class SolicitacaoRepository {
       );
       if (usarBancoLocal) {
         final salva = await salvar(mesclada);
+        // Remove eventual operação pendente na fila para evitar reenvio duplicado.
         final idLocal = salva.idLocal ?? solicitacao.idLocal;
         if (idLocal != null) {
           await _filaRepository.removerPorEntidadeERegistro(
@@ -340,10 +346,6 @@ class SolicitacaoRepository {
               idLocal,
             );
           }
-          await _filaRepository.removerPorEntidadeERegistro(
-            'solicitacao',
-            idServidor,
-          );
           return salva;
         }
         return mesclada;
@@ -392,6 +394,8 @@ class SolicitacaoRepository {
     required String motivo,
   }) async {
     final idServidor = solicitacao.idServidor;
+    // Se a solicitação nunca chegou ao servidor (criada offline), cancela apenas no aparelho
+    // e remove a operação `criar` da fila para que não seja enviada na reconexão.
     if (idServidor == null) {
       if (usarBancoLocal && solicitacao.idLocal != null) {
         await _itemRepository.cancelarTodosDaSolicitacao(solicitacao.idLocal!);
@@ -419,6 +423,8 @@ class SolicitacaoRepository {
       );
     }
 
+    // Caso já exista no servidor, envia PUT /solicitacoes/{id} com status 'cancelado'
+    // e o motivo obrigatório (ou enfileira na fila FIFO se estiver sem rede).
     final confirmada = await atualizarRemotoOuEnfileirar(
       api: api,
       usarBancoLocal: usarBancoLocal,
@@ -588,6 +594,7 @@ class SolicitacaoRepository {
     );
   }
 
+  /// Cria cópias dos itens com `status = 'cancelado'` após cancelamento offline da capa.
   List<SolicitacaoItem> _marcarItensCancelados(List<SolicitacaoItem> itens) {
     return [
       for (final item in itens)
