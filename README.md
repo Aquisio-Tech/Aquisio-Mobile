@@ -14,7 +14,7 @@ O usuário entra com o mesmo e-mail e senha do AQUISIO e, a partir daí, vê ape
 - **Solicitações:** criação, edição e acompanhamento das solicitações do próprio departamento, com a opção de repetir uma solicitação anterior.
 - **Autorização de solicitações:** o gerente do departamento autoriza ou retira a autorização das solicitações da sua equipe (em aba separada com filtros *Para autorizar* e *Para desautorizar*, sem permitir criar, editar ou cancelar pedidos pela tela de autorização).
 - **Autorização de ordens de compra:** o gerente de compras autoriza ou retira a autorização das ordens montadas pelos compradores, antes do envio ao fornecedor ou lançamento em nota fiscal.
-- **Notificações:** central de avisos do sistema, contador de não lidas, acesso ao registro relacionado e notificações push pelo Firebase Cloud Messaging. Sempre que o sistema web gera uma notificação para o usuário, como solicitação autorizada ou ordem de compra enviada, o servidor envia o push para o celular, mesmo com o app fechado. O resumo periódico de pendências para gerentes é uma notificação local agendada pelo app, com frequência personalizável.
+- **Notificações:** central de avisos do sistema, contador de não lidas, acesso ao registro relacionado e notificações push pelo Firebase Cloud Messaging. Sempre que o sistema web gera uma notificação para o usuário, como solicitação autorizada ou ordem de compra enviada, o servidor envia o push para o celular, mesmo com o app fechado. O resumo de pendências para gerentes é uma notificação local que o app gera quando executa a verificação, normalmente logo após a sincronização, com frequência personalizável. Ele não é disparado com o app fechado.
 - **Perfil:** dados do usuário, troca de estabelecimento ativo (online), troca de senha, personalização da frequência das notificações no celular, sincronização manual e saída do app.
 
 ### Perfis atendidos:
@@ -59,10 +59,10 @@ Na aba de Ordens de Compra, são listadas as ordens em aberto ou autorizadas mon
 ### Notificações
 - O contador de não lidas aparece no ícone de notificações e na tela inicial.
 - A lista vai da mais recente para a mais antiga. Cada notificação abre em detalhe e pode ser marcada como lida, uma a uma ou todas de uma vez (funcionando também em modo offline com envio posterior via fila FIFO). O usuário vê apenas as próprias notificações.
-- Do detalhe, o usuário abre direto a solicitação ou a ordem de compra relacionada.
+- Do detalhe, o usuário abre a solicitação ou a ordem de compra relacionada quando o app identifica o número do documento na mensagem. Se não identificar, abre a lista correspondente.
 - As notificações são as mesmas geradas pelo sistema web, como solicitação do departamento autorizada ou com item cancelado e ordem de compra autorizada, aceita ou recusada.
-- **Notificações push (Firebase):** ao entrar, o app inscreve o aparelho no tópico do Firebase exclusivo do usuário (`aquisio_fcm_usuario_<id>`). Cada notificação criada pelo sistema web é enviada pelo servidor a esse tópico pela API HTTP v1 do Firebase Cloud Messaging e aparece na barra do aparelho mesmo com o app fechado. Ao tocar nela, o app abre a notificação. Ao sair do app, a inscrição no tópico é cancelada.
-- **Resumo para gerentes (notificação local):** o app avisa periodicamente quantas solicitações e ordens aguardam autorização, na frequência escolhida na aba **Perfil**.
+- **Notificações push (Firebase):** ao entrar, o app inscreve o aparelho em dois tópicos do Firebase, o do usuário (`aquisio_empresa_<empresa>_usuario_<id>`, ou `aquisio_fcm_usuario_<id>` quando o usuário não tem empresa vinculada) e o da empresa (`aquisio_empresa_<empresa>`). Cada notificação criada pelo sistema web é enviada pelo servidor a esses tópicos pela API HTTP v1 do Firebase Cloud Messaging e aparece na barra do aparelho mesmo com o app fechado. Ao tocar nela, o app abre a notificação. Desativar as notificações no Perfil cancela essas inscrições. Ao tocar em **Sair**, elas também são canceladas. Fechar o app não cancela as inscrições. O tópico `aquisio-default`, de avisos de manutenção, permanece inscrito.
+- **Resumo para gerentes (notificação local):** sempre que o app executa a verificação após a sincronização, ele avisa quantas solicitações e ordens aguardam autorização, na frequência escolhida na aba **Perfil**. Esse aviso depende de o app ter sido executado e não é agendado no Android.
 
 ### Funcionamento sem internet
 | Funcionalidade | Sem internet |
@@ -95,7 +95,7 @@ O banco do aparelho é um SQLite que guarda apenas o necessário para o app func
 | `notificacao` | Notificações do usuário | id, assunto, mensagem, categoria, lida, data, data_leitura, referencia_tipo, referencia_id |
 | `fila_sincronizacao` | Operações feitas sem internet aguardando envio | id, operacao, entidade, registro_id, dados, tentativas, ultimo_erro, criado_em |
 
-Ficam fora do aparelho os fornecedores (na ordem de compra aparece só o nome), as cotações e propostas, as notas fiscais, o histórico completo de alterações e os demais usuários. O token de acesso não é gravado no SQLite. Ele fica em um arquivo privado do app e só é mantido quando o usuário marca **Lembrar-me**. Ao sair do app, os dados locais são apagados; se ainda houver solicitações aguardando envio, o app avisa antes.
+Ficam fora do aparelho os fornecedores (na ordem de compra aparece só o nome), as cotações e propostas, as notas fiscais, o histórico completo de alterações e os demais usuários. O token de acesso não é gravado no SQLite. Ele fica em um arquivo privado do app e só é mantido quando o usuário marca **Lembrar-me**. Ao tocar em **Sair**, os dados locais são apagados e, se ainda houver solicitações aguardando envio, o app avisa antes.
 
 *Nota: o cadastro de produtos e fornecedores, as cotações, a emissão das ordens de compra e as notas fiscais continuam sendo feitos no sistema web. O app consulta e autoriza, mas não substitui essas telas.*
 
