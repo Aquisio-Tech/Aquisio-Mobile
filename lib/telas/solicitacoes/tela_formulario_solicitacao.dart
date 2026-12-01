@@ -54,21 +54,33 @@ class TelaFormularioSolicitacao extends StatefulWidget {
       _TelaFormularioSolicitacaoState();
 }
 
+/// Estado do formulário de solicitação (criação, edição ou repetição).
 class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
+  /// Controlador do campo obrigatório de justificativa.
   late final TextEditingController _justificativaCtrl;
+
+  /// Lista editável dos itens incluídos na solicitação atual.
   late List<SolicitacaoItem> _itens;
+
+  /// Nomes de produtos inativos removidos automaticamente ao repetir uma solicitação.
   final List<String> _produtosInativosRemovidos = [];
 
+  // Mensagens de validação inline e indicador de salvamento em andamento.
   String? _erroJustificativa;
   String? _erroGeral;
   bool _salvando = false;
 
+  /// Indica se o formulário está editando uma solicitação existente.
   bool get _modoEdicao => widget.solicitacaoExistente != null;
+
+  /// Indica se o formulário está criando uma nova solicitação a partir de outra (repetição).
   bool get _modoRepeticao => widget.solicitacaoBaseRepeticao != null;
 
+  /// Inicializa campos (edição, repetição ignorando inativos ou nova) e atualiza catálogo.
   @override
   void initState() {
     super.initState();
+    // Preenche justificativa e itens ativos (edição) ou ignora produtos inativos (repetição).
     final existente = widget.solicitacaoExistente;
     final baseRepeticao = widget.solicitacaoBaseRepeticao;
 
@@ -112,12 +124,14 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     }
   }
 
+  /// Libera o controller do campo justificativa ao fechar o formulário.
   @override
   void dispose() {
     _justificativaCtrl.dispose();
     super.dispose();
   }
 
+  /// Formata a data de abertura no padrão `dd/mm/aaaa`.
   String _formatarData(DateTime data) {
     final d = data.day.toString().padLeft(2, '0');
     final m = data.month.toString().padLeft(2, '0');
@@ -125,6 +139,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     return '$d/$m/$a';
   }
 
+  /// Formata a quantidade removendo `.0` em inteiros e usando vírgula decimal.
   String _formatarQuantidade(double valor) {
     if (valor == valor.roundToDouble()) {
       return valor.toInt().toString();
@@ -132,6 +147,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     return valor.toString().replaceAll('.', ',');
   }
 
+  /// Soma as quantidades de todos os itens adicionados no formulário.
   double get _volumeTotalPecas {
     var soma = 0.0;
     for (final item in _itens) {
@@ -140,6 +156,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     return soma;
   }
 
+  /// Renderiza um ícone SVG da pasta de assets com tamanho e cor configuráveis.
   Widget _iconeSvg(String nomeArquivo, {double tamanho = 16, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$nomeArquivo',
@@ -150,6 +167,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
+  /// Decoração padronizada dos campos de texto do formulário e modal de item.
   InputDecoration _decoracaoCampo({required String dica, String? erro}) {
     OutlineInputBorder borda(Color cor, [double largura = 1.0]) {
       return OutlineInputBorder(
@@ -173,6 +191,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   }
 
   /// Abre o modal de inclusão ou edição de item da solicitação (`SolicitacaoItemFormModal`).
+  /// Abre o modal inferior para adicionar ou editar um item (produto, quantidade e observação).
   Future<void> _abrirFormularioItem({
     SolicitacaoItem? itemAtual,
     int? indiceEdicao,
@@ -507,6 +526,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     });
   }
 
+  /// Reorganiza a numeração sequencial (`numeroItem`) após inserções ou remoções.
   void _renumerarItens() {
     _itens = [
       for (var i = 0; i < _itens.length; i++)
@@ -525,6 +545,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
   }
 
   /// Exibe o diálogo de confirmação de exclusão de item idêntico ao `ConfirmDialog` web.
+  /// Solicita confirmação e remove um item da lista do formulário.
   Future<void> _confirmarExclusaoItem(int indice) async {
     final item = _itens[indice];
     final nomeProd = item.produto?.nome ?? 'Item sem produto no catálogo';
@@ -628,8 +649,11 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     });
   }
 
+  /// Valida justificativa/itens e persiste a solicitação (online na API ou offline na fila FIFO).
   Future<void> _salvarSolicitacao() async {
+    // Evita duplo envio em toques repetidos durante a requisição.
     if (_salvando) return;
+    // 1. Valida preenchimento obrigatório da justificativa e presença de pelo menos 1 item.
     final justificativa = _justificativaCtrl.text.trim();
     setState(() {
       _erroJustificativa = justificativa.isEmpty ? 'Campo obrigatório' : null;
@@ -654,6 +678,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       }
     }
 
+    // 2. Monta o rascunho imutável com todos os itens adicionados no formulário.
     final existente = widget.solicitacaoExistente;
     final rascunhoLocal = Solicitacao(
       idLocal: existente?.idLocal ?? widget.proximoIdLocal,
@@ -670,6 +695,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       itens: _itens,
     );
 
+    // 3. Se já estiver sem conexão (ou em modo de teste), devolve rascunho marcado como aguardando envio.
     if (widget.semConexao || AquisioRepository.instance.modoTesteOffline) {
       final situacaoEnvio = widget.semConexao
           ? 'aguardando_envio'
@@ -697,6 +723,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       return;
     }
 
+    // 4. Online: tenta criar (POST) ou atualizar (PUT); se a rede cair no envio, cai na fila offline.
     setState(() => _salvando = true);
 
     try {
@@ -735,6 +762,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     }
   }
 
+  /// Monta o formulário de criação/edição/repetição de solicitação com barra de salvamento.
   @override
   Widget build(BuildContext context) {
     final existente = widget.solicitacaoExistente;
@@ -893,6 +921,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
+  /// Banner informando que o rascunho será salvo localmente na fila offline.
   Widget _avisoModoOffline() {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -922,6 +951,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
+  /// Alerta exibido na repetição quando algum produto original foi inativado no catálogo.
   Widget _avisoProdutosInativados() {
     return Container(
       key: const Key('aviso_produtos_inativos_repeticao'),
@@ -968,6 +998,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
+  /// Seção com departamento, solicitante, data e campo obrigatório de justificativa.
   Widget _secaoDadosGerais({
     required String codigoExibicao,
     required String dataExibicao,
@@ -1022,6 +1053,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
+  /// Campo informativo somente leitura para departamento, solicitante e data.
   Widget _campoSomenteLeitura(String rotulo, String valor) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1057,6 +1089,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
+  /// Seção com lista de itens adicionados e botão para incluir novos produtos.
   Widget _secaoItensSolicitados() {
     return BlocoColapsavel(
       headerKey: const Key('cabecalho_form_itens'),
@@ -1191,6 +1224,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
+  /// Card de um item no formulário com botões de editar e excluir.
   Widget _linhaItemSolicitado(int indice, SolicitacaoItem item) {
     final produto =
         item.produto ?? CatalogoProdutosPadrao.buscarPorId(item.produtoId);

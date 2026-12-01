@@ -18,12 +18,15 @@ class TelaAlterarSenha extends StatefulWidget {
   State<TelaAlterarSenha> createState() => _TelaAlterarSenhaState();
 }
 
+/// Estado da tela de alteração de senha com validação da política de complexidade.
 class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
+  // Chave do Form e controladores dos três campos de senha.
   final _formKey = GlobalKey<FormState>();
   final _senhaAtualController = TextEditingController();
   final _novaSenhaController = TextEditingController();
   final _confirmacaoController = TextEditingController();
 
+  // Controles de visibilidade ("olhinho"), destaque de pendências e carregamento.
   bool _mostrarAtual = false;
   bool _mostrarNova = false;
   bool _mostrarConfirmacao = false;
@@ -43,6 +46,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     return CoresAquisio.textoSuave;
   });
 
+  /// Libera os controllers das senhas atual, nova e confirmação ao sair da tela.
   @override
   void dispose() {
     _senhaAtualController.dispose();
@@ -51,11 +55,13 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     super.dispose();
   }
 
+  /// Valida o preenchimento da senha atual.
   String? _validarSenhaAtual(String? valor) {
     if (valor == null || valor.isEmpty) return 'Informe sua senha atual.';
     return null;
   }
 
+  /// Valida os requisitos mínimos de complexidade e impede repetir a senha atual.
   String? _validarNovaSenha(String? valor) {
     final senha = valor ?? '';
     if (senha.isEmpty) return 'Informe a nova senha.';
@@ -68,6 +74,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     return null;
   }
 
+  /// Confere se a confirmação coincide com a nova senha digitada.
   String? _validarConfirmacao(String? valor) {
     final confirmacao = valor ?? '';
     if (confirmacao.isEmpty) return 'Confirme a nova senha.';
@@ -77,6 +84,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     return null;
   }
 
+  /// Envia a alteração de senha para a API e retorna ao Perfil em caso de sucesso.
   Future<void> _salvarSenha() async {
     FocusScope.of(context).unfocus();
     setState(() => _tentouSubmeter = true);
@@ -124,6 +132,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     }
   }
 
+  /// Monta o formulário de troca de senha com validação em tempo real dos requisitos.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -328,6 +337,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     );
   }
 
+  /// Rótulo padronizado exibido acima dos campos de senha.
   Widget _rotulo(String texto) {
     return Text(
       texto,
@@ -339,6 +349,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     );
   }
 
+  /// Decoração padronizada dos campos de senha com alternância de visibilidade.
   InputDecoration _decoracaoSenha({
     required String dica,
     required bool visivel,

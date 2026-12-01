@@ -121,6 +121,7 @@ class AuthRepository {
       }
     }
 
+    // Quando o usuário possui apenas uma unidade, define-a automaticamente como contexto inicial.
     if (estabelecimentos.length == 1) {
       final unico = estabelecimentos.first;
       estabIdContexto = unico.id;
@@ -142,6 +143,7 @@ class AuthRepository {
       ultimaSincronizacao: sessaoBase.ultimaSincronizacao ?? DateTime.now(),
     );
 
+    // Persiste token em memória/disco (se "Lembrar-me") e grava cópia na tabela sessao do SQLite.
     await _storage.salvar(
       token: token,
       sessao: sessaoFinal,
@@ -289,6 +291,7 @@ class AuthRepository {
     } catch (_) {}
   }
 
+  /// Salva cópia da sessão na tabela `sessao` do SQLite ignorando falhas em ambiente de teste.
   Future<void> _persistirSessaoLocal(Sessao sessao) async {
     try {
       await _sessaoRepository?.salvar(sessao);

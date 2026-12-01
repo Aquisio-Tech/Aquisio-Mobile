@@ -41,6 +41,7 @@ class PilulaStatusCompra extends StatelessWidget {
 
   final String status;
 
+  /// Renderiza a pílula colorida conforme o código do status informado.
   @override
   Widget build(BuildContext context) {
     final (rotulo, fundo, borda, texto) = switch (status) {

@@ -6,8 +6,13 @@ import '../model/produto.dart';
 class CatalogoProdutosPadrao {
   const CatalogoProdutosPadrao._();
 
+  /// Cache em RAM das categorias sincronizadas da API/SQLite.
   static List<Categoria>? _categoriasSincronizadas;
+
+  /// Cache em RAM dos produtos sincronizados da API/SQLite.
   static List<Produto>? _produtosSincronizados;
+
+  /// Cache em RAM dos IDs dos até 5 produtos recentes do departamento.
   static List<int>? _idsRecentesSincronizados;
 
   /// Categorias sincronizadas com a API (vazio enquanto nada foi sincronizado).

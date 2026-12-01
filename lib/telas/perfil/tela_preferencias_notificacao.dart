@@ -31,10 +31,13 @@ class TelaPreferenciasNotificacao extends StatefulWidget {
       _TelaPreferenciasNotificacaoState();
 }
 
+/// Estado da tela de preferências que controla qual seletor suspenso está aberto.
 class _TelaPreferenciasNotificacaoState
     extends State<TelaPreferenciasNotificacao> {
+  /// Identificador do seletor atualmente expandido (`'status'`, `'resumo'` ou `null`).
   String? _seletorAberto;
 
+  /// Constrói os blocos de preferências de notificação adaptados ao perfil da sessão.
   @override
   Widget build(BuildContext context) {
     final servico = NotificacaoSistemaService.instance;

@@ -8,6 +8,7 @@ class FundoQuadriculado extends StatelessWidget {
 
   final Widget child;
 
+  /// Envolve o conteúdo filho no CustomPaint quadriculado isolado em RepaintBoundary.
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
@@ -24,6 +25,7 @@ class FundoQuadriculado extends StatelessWidget {
 class _GradePainter extends CustomPainter {
   static const double _espaco = 34;
 
+  /// Desenha o fundo, o brilho radial superior e as linhas da grade.
   @override
   void paint(Canvas canvas, Size size) {
     // Fundo limpo

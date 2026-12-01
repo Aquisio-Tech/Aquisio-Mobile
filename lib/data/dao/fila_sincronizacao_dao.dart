@@ -5,6 +5,7 @@ import '../app_database.dart';
 
 /// DAO da tabela `fila_sincronizacao` (fila FIFO de operações realizadas sem internet).
 class FilaSincronizacaoDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Enfileira uma nova operação offline (`criar`, `atualizar`, `cancelar`, `marcar_lida`).
@@ -17,6 +18,7 @@ class FilaSincronizacaoDAO {
   /// Lista todas as operações pendentes na ordem exata em que foram criadas (FIFO).
   Future<List<FilaSincronizacao>> listarPendentesFIFO() async {
     final db = await _db;
+    // Ordena por criado_em e desempata por id para garantir estrita ordem FIFO.
     final linhas = await db.query(
       'fila_sincronizacao',
       orderBy: 'criado_em ASC, id ASC',
@@ -48,6 +50,7 @@ class FilaSincronizacaoDAO {
   /// Registra falha de envio incrementando `tentativas` e gravando `ultimo_erro`.
   Future<int> registrarFalha(int id, String erro) async {
     final db = await _db;
+    // Usa rawUpdate porque db.update não suporta incremento atômico (tentativas + 1).
     return db.rawUpdate(
       '''
       UPDATE fila_sincronizacao

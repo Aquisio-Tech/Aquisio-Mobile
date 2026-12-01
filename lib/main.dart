@@ -24,6 +24,7 @@ class AquisioApp extends StatelessWidget {
   /// Unidades pré-carregadas (usado apenas em testes); no app real vêm da API.
   final List<OpcaoEstabelecimento> estabelecimentosDisponiveis;
 
+  /// Monta o MaterialApp principal com o tema institucional e abre a tela inicial de login.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(

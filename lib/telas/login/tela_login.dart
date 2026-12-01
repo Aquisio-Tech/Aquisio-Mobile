@@ -33,11 +33,14 @@ class TelaLogin extends StatefulWidget {
   State<TelaLogin> createState() => _TelaLoginState();
 }
 
+/// Estado da tela de login responsável por formulário, autenticação e restauração de sessão.
 class _TelaLoginState extends State<TelaLogin> {
+  // Chave do Form e controladores dos campos de entrada.
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _senhaController = TextEditingController();
 
+  // Flags visuais e de erro exibidas durante o login.
   bool _senhaVisivel = false;
   bool _manterConectado = false;
   bool _carregando = false;
@@ -46,8 +49,10 @@ class _TelaLoginState extends State<TelaLogin> {
   int? _tentativasRestantes;
   String? _mensagemAlerta;
 
+  /// Ativa validação em tempo real apenas após a primeira tentativa com erro.
   AutovalidateMode _modoValidacao = AutovalidateMode.disabled;
 
+  /// Expressão regular simples para validação sintática do e-mail corporativo.
   static final _padraoEmail = RegExp(r'^\S+@\S+(\.\S+)?$');
 
   static const _estiloCampo = TextStyle(
@@ -63,17 +68,20 @@ class _TelaLoginState extends State<TelaLogin> {
     return CoresAquisio.textoSuave;
   });
 
+  /// Exibe alerta inicial e tenta restaurar sessão persistida ("Lembrar-me") após o 1º frame.
   @override
   void initState() {
     super.initState();
     _mensagemAlerta = widget.mensagemInicial;
     if (widget.authRepository == null && widget.mensagemInicial == null) {
+      // Aguarda o primeiro frame para navegar com segurança caso exista sessão salva.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _tentarRestaurarSessaoSalva();
       });
     }
   }
 
+  /// Restaura a sessão persistida ("Lembrar-me") e redireciona direto para a tela inicial.
   Future<void> _tentarRestaurarSessaoSalva() async {
     final repositorio = widget.authRepository ?? AuthRepository.instance;
     final sessaoSalva = await repositorio.restaurarSessaoAtiva();
@@ -89,6 +97,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Libera os controllers dos campos de e-mail e senha ao sair do login.
   @override
   void dispose() {
     _emailController.dispose();
@@ -96,6 +105,7 @@ class _TelaLoginState extends State<TelaLogin> {
     super.dispose();
   }
 
+  /// Valida o preenchimento e o formato do e-mail corporativo.
   String? _validarEmail(String? valor) {
     final email = valor?.trim() ?? '';
     if (email.isEmpty) return 'Informe seu e-mail corporativo.';
@@ -105,12 +115,15 @@ class _TelaLoginState extends State<TelaLogin> {
     return null;
   }
 
+  /// Valida se a senha foi informada.
   String? _validarSenha(String? valor) {
     if (valor == null || valor.isEmpty) return 'Informe sua senha.';
     return null;
   }
 
+  /// Autentica na API, seleciona a unidade quando única e navega para a tela inicial ou seleção de estabelecimento.
   Future<void> _entrar() async {
+    // 1. Fecha o teclado e valida todos os campos do Form; ativa validação em tempo real se falhar.
     FocusScope.of(context).unfocus();
 
     if (!_formKey.currentState!.validate()) {
@@ -118,6 +131,7 @@ class _TelaLoginState extends State<TelaLogin> {
       return;
     }
 
+    // 2. Estado de carregamento: desabilita botão Entrar e limpa alertas anteriores.
     setState(() {
       _carregando = true;
       _mensagemAlerta = null;
@@ -130,6 +144,7 @@ class _TelaLoginState extends State<TelaLogin> {
     final email = _emailController.text.trim();
     final senha = _senhaController.text;
 
+    // 3. Autentica via POST /auth/login e busca contextos (/auth/contextos).
     try {
       final resultado = await repositorio.login(
         email: email,
@@ -144,6 +159,7 @@ class _TelaLoginState extends State<TelaLogin> {
       final sessaoBase = resultado.sessao;
       final unidades = resultado.estabelecimentos;
 
+      // Quando há múltiplas unidades, exige escolha antes de carregar os dados da tela inicial.
       if (unidades.length > 1) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
@@ -156,6 +172,7 @@ class _TelaLoginState extends State<TelaLogin> {
         return;
       }
 
+      // 4. Com unidade única (ou nenhuma), segue direto para TelaInicio removendo o login da pilha.
       final unica = unidades.firstOrNull;
       final sessaoFinal = Sessao(
         usuarioId: sessaoBase.usuarioId,
@@ -181,6 +198,7 @@ class _TelaLoginState extends State<TelaLogin> {
           ),
         ),
       );
+    // 5. Estado de erro: exibe alerta com motivo (credenciais, bloqueio 423 ou sem conexão).
     } on AuthApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -202,6 +220,7 @@ class _TelaLoginState extends State<TelaLogin> {
     }
   }
 
+  /// Abre a tela de recuperação de senha levando o e-mail já digitado no login.
   void _esqueciSenha() {
     FocusScope.of(context).unfocus();
     Navigator.of(context).push(
@@ -212,6 +231,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Monta o layout responsivo de autenticação com marca, cartão de login e rodapé.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -261,10 +281,12 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Cabeçalho com logotipo oficial do AQUISIO.
   Widget _blocoCabecalho() {
     return const Center(child: MarcaAquisio(alturaLogo: 46, tamanhoNome: 30));
   }
 
+  /// Cartão principal com formulário de e-mail, senha, opções e botão de entrada.
   Widget _cartaoLogin() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
@@ -388,6 +410,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Caixa de alerta exibida em falhas de login, bloqueio ou queda de rede.
   Widget _blocoAlertaAutenticacao() {
     final titulo = _acessoBloqueado
         ? 'Acesso temporariamente bloqueado'
@@ -450,6 +473,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Linha com checkbox "Lembrar-me" e atalho para recuperação de senha.
   Widget _linhaOpcoesSenha() {
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -516,6 +540,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Botão principal de entrada com indicador de carregamento durante a requisição.
   Widget _botaoEntrar() {
     return Container(
       decoration: BoxDecoration(
@@ -561,6 +586,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Rótulo padronizado exibido acima dos campos do formulário.
   Widget _rotulo(String texto) {
     return Text(
       texto,
@@ -572,6 +598,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Decoração padronizada dos campos de texto com ícone SVG e bordas por estado.
   InputDecoration _decoracao({
     required String dica,
     required String icone,
@@ -621,6 +648,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  /// Rodapé institucional exibido na base da tela de login.
   Widget _rodape() {
     return Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),

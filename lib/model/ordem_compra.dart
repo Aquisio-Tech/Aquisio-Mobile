@@ -92,10 +92,12 @@ class OrdemCompra {
         (rawComprador is Map<String, dynamic> ? rawComprador['id'] : null);
     final rawCondicao = map['condicao_pagamento'];
 
+    // Condição de pagamento pode vir na capa (objeto ou texto) como fallback para os itens.
     final condicaoCapa = rawCondicao is Map<String, dynamic>
         ? rawCondicao['descricao']?.toString()
         : rawCondicao?.toString();
 
+    // Repassa ordemCompraId e condição padrão para itens vindos da API sem esses campos.
     List<OrdemCompraItem> itensCarregados = itens ?? const [];
     if (itens == null && map['itens'] is List) {
       itensCarregados = [

@@ -74,9 +74,11 @@ class Produto {
     );
   }
 
+  /// Extrai a sigla da unidade principal (ou da primeira disponível) da lista da API.
   static String? _extrairSiglaUnidadePrincipal(Object? rawUnidades) {
     if (rawUnidades is! List || rawUnidades.isEmpty) return null;
 
+    // Prioriza unidade marcada como principal; se nenhuma estiver, usa a primeira da lista.
     Map<String, dynamic>? escolhida;
     for (final item in rawUnidades) {
       if (item is Map<String, dynamic>) {
@@ -88,6 +90,7 @@ class Produto {
       }
     }
 
+    // API pode aninhar a sigla em `unidade_medida` (snake_case) ou `unidadeMedida` (camelCase).
     final unidadeMedida =
         escolhida?['unidade_medida'] ?? escolhida?['unidadeMedida'];
     if (unidadeMedida is Map<String, dynamic>) {

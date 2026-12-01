@@ -56,6 +56,7 @@ class SolicitacaoItemRepository {
         whereArgs: [solicitacaoIdLocal],
       );
       final salvos = <SolicitacaoItem>[];
+      // Recria os itens sequencialmente em transação para manter a numeração consistente.
       for (var i = 0; i < itens.length; i++) {
         final item = itens[i];
         final numeroItem = item.numeroItem > 0 ? item.numeroItem : i + 1;

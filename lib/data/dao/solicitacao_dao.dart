@@ -5,11 +5,13 @@ import '../app_database.dart';
 
 /// DAO da tabela `solicitacao` (criação/edição offline, filtros por status e fila de autorização do gerente).
 class SolicitacaoDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Registra uma nova solicitação local e retorna o `id_local` gerado.
   Future<int> inserir(Solicitacao solicitacao) async {
     final db = await _db;
+    // Remove id_local para que o AUTOINCREMENT do SQLite gere a chave primária.
     final mapa = Map<String, dynamic>.from(solicitacao.toMap())
       ..remove('id_local');
     return db.insert(
@@ -50,8 +52,10 @@ class SolicitacaoDAO {
       args.add(departamentoId);
     }
 
+    // Remove '#' caso o usuário digite o código formatado na busca.
     final termoNumero = buscaNumero?.trim().replaceAll('#', '');
     if (termoNumero != null && termoNumero.isNotEmpty) {
+      // COALESCE usado apenas para exibição/busca local quando ainda não há número oficial.
       condicoes.add(
         '(CAST(COALESCE(numero, id_servidor, id_local) AS TEXT) LIKE ? OR justificativa LIKE ?)',
       );

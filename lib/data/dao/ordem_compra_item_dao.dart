@@ -5,6 +5,7 @@ import '../app_database.dart';
 
 /// DAO da tabela `ordem_compra_item` (itens `1:N` da ordem de compra com preço, prazo e subtotal).
 class OrdemCompraItemDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Salva um item da ordem de compra no cache local.

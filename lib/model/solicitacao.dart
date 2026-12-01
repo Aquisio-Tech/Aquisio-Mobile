@@ -126,6 +126,7 @@ class Solicitacao {
     final rawDataAbertura =
         map['data_abertura'] ?? map['criado_em'] ?? map['created_at'];
 
+    // Ao reconstruir da API, itens herdam o status da capa quando não possuem status próprio.
     List<SolicitacaoItem> itensCarregados = itens ?? const [];
     if (itens == null && map['itens'] is List) {
       final listaRaw = map['itens'] as List;
@@ -140,6 +141,7 @@ class Solicitacao {
       ];
     }
 
+    // Diferencia payload da API (possui `id` sem `id_local`) de registro do SQLite.
     final veioDaApi = map['id_local'] == null && map['id'] != null;
     final idServidorExtraido = map['id_servidor'] ?? (veioDaApi ? map['id'] : null);
     final rawSolicitanteId =

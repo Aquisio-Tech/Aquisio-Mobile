@@ -106,6 +106,7 @@ class OrdemCompraRepository {
       }
       return ordens;
     } on AuthApiException catch (e) {
+      // Sem conexão, devolve o cache local de ordens do SQLite.
       if (e.semConexao && usarBancoLocal) {
         return listar();
       }
@@ -122,6 +123,7 @@ class OrdemCompraRepository {
     int? aprovadorId,
   }) async {
     final agora = novoStatus == 'autorizado' ? DateTime.now() : null;
+    // Usa `ordem.id` (chave do servidor) na rota; decisões de OC não entram na fila offline.
     final json = await api.put(
       '/ordens-compra/${ordem.id}',
       body: {

@@ -19,33 +19,55 @@ class BlocoColapsavel extends StatefulWidget {
     this.paddingConteudo = EdgeInsets.zero,
   });
 
+  /// Título exibido no cabeçalho do bloco.
   final String titulo;
+
+  /// Conteúdo exibido quando o bloco está expandido.
   final Widget child;
+
+  /// Texto opcional de contador/etiqueta ao lado do título.
   final String? rotuloBadge;
+
+  /// Nome do arquivo SVG exibido à esquerda do título.
   final String? iconeSvg;
+
+  /// Ação extra opcional alinhada antes da seta de colapso.
   final Widget? acaoCabecalho;
+
+  /// Define se o bloco inicia aberto na primeira renderização.
   final bool inicialmenteAberto;
+
+  /// Define se o bloco usa cartão branco com borda ou apenas cabeçalho simples.
   final bool comMoldura;
+
+  /// Chave opcional aplicada ao cabeçalho clicável (útil em testes).
   final Key? headerKey;
+
+  /// Espaçamento interno aplicado ao redor do conteúdo expandido.
   final EdgeInsetsGeometry paddingConteudo;
 
   @override
   State<BlocoColapsavel> createState() => _BlocoColapsavelState();
 }
 
+/// Estado que controla abertura e animação do [BlocoColapsavel].
 class _BlocoColapsavelState extends State<BlocoColapsavel> {
+  /// Indica se o conteúdo do bloco está atualmente visível.
   late bool _aberto;
 
+  /// Define o estado inicial (aberto ou fechado) do bloco colapsável.
   @override
   void initState() {
     super.initState();
     _aberto = widget.inicialmenteAberto;
   }
 
+  /// Alterna entre expandido e recolhido ao tocar no cabeçalho.
   void _alternar() {
     setState(() => _aberto = !_aberto);
   }
 
+  /// Cabeçalho clicável com ícone, título, badge opcional e seta animada.
   Widget _construirCabecalho() {
     return InkWell(
       key: widget.headerKey,
@@ -132,6 +154,7 @@ class _BlocoColapsavelState extends State<BlocoColapsavel> {
     );
   }
 
+  /// Monta o bloco animado com cabeçalho fixo e conteúdo expansível.
   @override
   Widget build(BuildContext context) {
     final conteudoExpansivel = ClipRect(

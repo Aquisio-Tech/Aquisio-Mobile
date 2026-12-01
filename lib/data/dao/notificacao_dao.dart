@@ -5,6 +5,7 @@ import '../app_database.dart';
 
 /// DAO da tabela `notificacao` (central de avisos, contador de não lidas e vínculo deep link).
 class NotificacaoDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Atualiza o cache local de notificações recebidas da API.

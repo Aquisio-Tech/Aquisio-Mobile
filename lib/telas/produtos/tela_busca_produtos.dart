@@ -54,17 +54,27 @@ class TelaBuscaProdutos extends StatefulWidget {
   State<TelaBuscaProdutos> createState() => _TelaBuscaProdutosState();
 }
 
+/// Estado da busca em dois níveis (produtos no nível 1 e categorias no nível 2).
 class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
+  // Controladores dos campos de busca de produtos (nível 1) e categorias (nível 2).
   final _buscaProdutoCtrl = TextEditingController();
   final _buscaCategoriaCtrl = TextEditingController();
 
+  // Catálogos locais carregados da API/cache em memória.
   late List<Produto> _catalogoProdutos;
   late List<Categoria> _catalogoCategorias;
   late List<int> _idsRecentes;
 
+  /// Categoria escolhida no nível aninhado (`null` = sem filtro de categoria).
   Categoria? _categoriaSelecionada;
+
+  /// Controla se a tela está no nível 2 (busca de categoria) ou nível 1 (produtos).
   bool _buscandoCategoria = false;
+
+  /// Exibe barra de progresso durante a sincronização manual com a API.
   bool _carregandoApi = false;
+
+  /// Mensagem de falha quando a sincronização do catálogo não conclui.
   String? _erroSincronizacao;
 
   static const _sombraPainel = [
@@ -75,6 +85,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     ),
   ];
 
+  /// Carrega catálogo/recentes iniciais e dispara sincronização da API quando necessário.
   @override
   void initState() {
     super.initState();
@@ -90,6 +101,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     }
   }
 
+  /// Atualiza os catálogos locais quando a tela pai passa novas listas.
   @override
   void didUpdateWidget(covariant TelaBuscaProdutos oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -107,6 +119,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     }
   }
 
+  /// Sincroniza produtos e categorias da API (ou cache) para atualizar a busca.
   Future<void> _sincronizarCatalogoDaApi() async {
     if (_carregandoApi) return;
     setState(() {
@@ -139,6 +152,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     }
   }
 
+  /// Libera os controllers dos campos de busca de produtos e categorias.
   @override
   void dispose() {
     _buscaProdutoCtrl.dispose();
@@ -146,7 +160,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     super.dispose();
   }
 
-  /// Produtos ativos filtrados pelo termo digitado e pela categoria escolhida.
+  /// Produtos ativos filtrados pelo termo digitado (código, nome, descrição) e categoria selecionada.
   List<Produto> get _produtosFiltrados {
     final termo = _buscaProdutoCtrl.text.trim().toLowerCase();
     return _catalogoProdutos.where((produto) {
@@ -192,6 +206,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     }).toList();
   }
 
+  /// Alterna para a busca aninhada de categorias (2º nível).
   void _abrirBuscaAninhadaCategoria() {
     setState(() {
       _buscaCategoriaCtrl.clear();
@@ -199,12 +214,14 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     });
   }
 
+  /// Retorna da busca de categorias para a listagem de produtos.
   void _voltarParaBuscaProdutos() {
     setState(() {
       _buscandoCategoria = false;
     });
   }
 
+  /// Aplica a categoria escolhida como filtro e retorna à busca de produtos.
   void _selecionarCategoria(Categoria categoria) {
     setState(() {
       _categoriaSelecionada = categoria;
@@ -212,6 +229,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     });
   }
 
+  /// Remove o termo de busca e o filtro de categoria.
   void _limparFiltros() {
     setState(() {
       _buscaProdutoCtrl.clear();
@@ -219,6 +237,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     });
   }
 
+  /// Devolve o produto escolhido quando a tela foi aberta em modo seleção.
   void _selecionarProduto(Produto produto) {
     if (widget.aoSelecionarProduto != null) {
       widget.aoSelecionarProduto!(produto);
@@ -229,6 +248,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     }
   }
 
+  /// Renderiza um ícone SVG da pasta de assets com tamanho e cor configuráveis.
   Widget _iconeSvg(String nomeArquivo, {double tamanho = 16, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$nomeArquivo',
@@ -239,6 +259,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
+  /// Decoração padronizada dos campos de pesquisa de produtos e categorias.
   InputDecoration _decoracaoCampo({
     required String dica,
     Widget? prefixo,
@@ -264,6 +285,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
+  /// Monta a tela de busca de produtos (nível 1) ou busca aninhada de categoria (nível 2).
   @override
   Widget build(BuildContext context) {
     final conteudo = PopScope(
@@ -357,6 +379,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
 
   /// Constrói o Nível 1: busca de produtos com filtro aninhado de categoria
   /// e seção de produtos solicitados recentemente.
+  /// Nível 1 da busca: filtros, recentes do departamento e resultados de produtos.
   Widget _construirNivelBuscaProdutos() {
     final possuiFiltroAtivo =
         _buscaProdutoCtrl.text.trim().isNotEmpty ||
@@ -429,6 +452,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
+  /// Cabeçalho informativo da aba Produtos quando incorporada na tela inicial.
   Widget _cabecalhoAbaProdutos() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -477,6 +501,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
+  /// Painel com campo de busca textual, seletor de categoria e indicador de atualização.
   Widget _painelFiltrosProdutos(bool possuiFiltroAtivo) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -681,6 +706,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
+  /// Bloco colapsável com os até 5 produtos solicitados recentemente pelo departamento.
   Widget _secaoRecentes(List<Produto> recentes) {
     final limitados = recentes.take(5).toList();
     return BlocoColapsavel(
@@ -699,6 +725,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
+  /// Lista paginável/colapsável dos produtos encontrados para o filtro atual.
   Widget _painelResultadosProdutos(
     List<Produto> produtos, {
     bool colapsavel = false,
@@ -786,6 +813,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
+  /// Linha de exibição de um produto com código, nome, categoria e unidade.
   Widget _linhaProduto(Produto produto, {bool destaqueRecente = false}) {
     final podeClicar =
         widget.modoSelecao || widget.aoSelecionarProduto != null;
@@ -902,6 +930,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
   }
 
   /// Constrói o Nível 2: busca aninhada de categorias (`LookupModal` nível 2).
+  /// Nível 2 da busca: listagem filtrável de categorias para seleção.
   Widget _construirNivelBuscaCategoria() {
     final categorias = _categoriasFiltradas;
 

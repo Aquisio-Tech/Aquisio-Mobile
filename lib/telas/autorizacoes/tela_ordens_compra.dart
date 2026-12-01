@@ -32,10 +32,15 @@ class TelaOrdensCompra extends StatefulWidget {
   State<TelaOrdensCompra> createState() => _TelaOrdensCompraState();
 }
 
+/// Estado da listagem de ordens de compra com busca e filtro por status.
 class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
+  /// Controlador do campo de busca (número, fornecedor ou comprador).
   final _buscaCtrl = TextEditingController();
+
+  /// Status atualmente selecionado no filtro (`null` = todas).
   String? _statusFiltro;
 
+  /// Opções fixas exibidas nos chips de filtro de status.
   static const _filtrosStatus = <(String?, String)>[
     (null, 'Todas'),
     ('aberto', 'Abertas'),
@@ -44,12 +49,14 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     ('concluido', 'Concluídas'),
   ];
 
+  /// Libera o controller de busca ao fechar a listagem de ordens.
   @override
   void dispose() {
     _buscaCtrl.dispose();
     super.dispose();
   }
 
+  /// Renderiza um ícone SVG da pasta de assets com cor e tamanho configuráveis.
   Widget _iconeSvg(String arquivo, {double tamanho = 16, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$arquivo',
@@ -60,7 +67,9 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     );
   }
 
+  /// Ordens de compra filtradas por status selecionado e termo de busca.
   List<OrdemCompra> get _ordensFiltradas {
+    // Remove '#' para permitir busca direta pelo código formatado (ex.: #OC20260001).
     final termo = _buscaCtrl.text.trim().toLowerCase().replaceAll('#', '');
     final lista = widget.ordensCompra.where((oc) {
       if (_statusFiltro != null && oc.status != _statusFiltro) {
@@ -85,12 +94,14 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     return lista;
   }
 
+  /// Formata a data de emissão no padrão `dd/mm/aaaa`.
   String _formatarDataCurta(DateTime data) {
     final d = data.day.toString().padLeft(2, '0');
     final m = data.month.toString().padLeft(2, '0');
     return '$d/$m/${data.year}';
   }
 
+  /// Abre os detalhes da ordem de compra e propaga atualizações ao retornar.
   Future<void> _abrirDetalhes(OrdemCompra oc) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -104,6 +115,7 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     );
   }
 
+  /// Monta a tela de listagem de ordens de compra com busca e filtros de status.
   @override
   Widget build(BuildContext context) {
     final filtradas = _ordensFiltradas;
@@ -263,6 +275,7 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     );
   }
 
+  /// Card resumido de uma ordem de compra na listagem.
   Widget _cartaoOrdem(OrdemCompra oc) {
     return InkWell(
       key: Key('card_consulta_oc_${oc.numero}'),

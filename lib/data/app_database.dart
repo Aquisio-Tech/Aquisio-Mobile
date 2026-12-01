@@ -6,8 +6,11 @@ import 'package:sqflite/sqflite.dart';
 /// Abre o banco e executa os `CREATE TABLE` das 9 tabelas do diagrama local.
 class AppDatabase {
   AppDatabase._();
+
+  /// Instância única (Singleton) da conexão com o SQLite.
   static final AppDatabase instance = AppDatabase._();
 
+  /// Conexão aberta em cache após a primeira chamada a [database].
   Database? _db;
 
   /// Retorna a conexão aberta com o banco SQLite local (abrindo na primeira chamada).
@@ -16,6 +19,7 @@ class AppDatabase {
     return _db!;
   }
 
+  /// Abre (ou cria/migra) o arquivo `aquisio_mobile.db` no diretório privado de bancos do app.
   Future<Database> _abrir() async {
     final dir = await getDatabasesPath();
     final caminho = p.join(dir, 'aquisio_mobile.db');
@@ -23,12 +27,14 @@ class AppDatabase {
       caminho,
       version: 2,
       onConfigure: (db) async {
+        // SQLite inicia com foreign keys desligadas; habilita para garantir ON DELETE CASCADE.
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, versao) async {
         await criarTabelas(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
+        // Migração incremental v1 -> v2 preservando dados já salvos no aparelho.
         if (oldVersion < 2) {
           await _adicionarColunaSeAusente(db, 'solicitacao', 'solicitante_id', 'INTEGER');
           await _adicionarColunaSeAusente(db, 'ordem_compra', 'comprador_id', 'INTEGER');
@@ -38,6 +44,7 @@ class AppDatabase {
     );
   }
 
+  /// Adiciona uma coluna na migração apenas se ainda não existir na tabela informada.
   static Future<void> _adicionarColunaSeAusente(
     Database db,
     String tabela,
@@ -53,6 +60,7 @@ class AppDatabase {
 
   /// Cria as 9 tabelas locais do AQUISIO Mobile.
   static Future<void> criarTabelas(Database db) async {
+    // Catálogo de categorias sincronizado da API.
     await db.execute('''
       CREATE TABLE categoria (
         id INTEGER PRIMARY KEY,
@@ -61,6 +69,7 @@ class AppDatabase {
       )
     ''');
 
+    // Catálogo de produtos ativos e inativos (para exibição em histórico/repetição).
     await db.execute('''
       CREATE TABLE produto (
         id INTEGER PRIMARY KEY,
@@ -73,6 +82,7 @@ class AppDatabase {
       )
     ''');
 
+    // Sessão do usuário autenticado (sempre 1 registro ativo no aparelho).
     await db.execute('''
       CREATE TABLE sessao (
         usuario_id INTEGER PRIMARY KEY,
@@ -90,6 +100,7 @@ class AppDatabase {
       )
     ''');
 
+    // Capa das solicitações: id_local gerado no celular e id_servidor após sincronizar.
     await db.execute('''
       CREATE TABLE solicitacao (
         id_local INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -108,6 +119,7 @@ class AppDatabase {
       )
     ''');
 
+    // Itens vinculados à capa; removidos em cascata quando a solicitação é apagada.
     await db.execute('''
       CREATE TABLE solicitacao_item (
         id_local INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,6 +134,7 @@ class AppDatabase {
       )
     ''');
 
+    // Fila FIFO das operações realizadas offline aguardando envio à API.
     await db.execute('''
       CREATE TABLE fila_sincronizacao (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -135,6 +148,7 @@ class AppDatabase {
       )
     ''');
 
+    // Cache local de ordens de compra para consulta e autorização.
     await db.execute('''
       CREATE TABLE ordem_compra (
         id INTEGER PRIMARY KEY,
@@ -149,6 +163,7 @@ class AppDatabase {
       )
     ''');
 
+    // Itens das ordens de compra com condição de pagamento, prazo e subtotal.
     await db.execute('''
       CREATE TABLE ordem_compra_item (
         id INTEGER PRIMARY KEY,
@@ -164,6 +179,7 @@ class AppDatabase {
       )
     ''');
 
+    // Central de notificações local com controle de leitura offline.
     await db.execute('''
       CREATE TABLE notificacao (
         id INTEGER PRIMARY KEY,

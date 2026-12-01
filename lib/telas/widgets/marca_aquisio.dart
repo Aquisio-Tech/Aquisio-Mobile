@@ -11,6 +11,7 @@ class MarcaAquisio extends StatelessWidget {
   final double alturaLogo;
   final double tamanhoNome;
 
+  /// Renderiza o ícone SVG da marca ao lado do título AQUISIO em Montserrat.
   @override
   Widget build(BuildContext context) {
     return Row(

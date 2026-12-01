@@ -51,6 +51,7 @@ class MenuNavegacao extends StatelessWidget {
     ];
   }
 
+  /// Renderiza um ícone SVG do menu com tamanho padronizado e cor do estado.
   Widget _iconeSvg(String nomeArquivo, Color cor) {
     return SvgPicture.asset(
       'assets/icones/$nomeArquivo',
@@ -61,6 +62,7 @@ class MenuNavegacao extends StatelessWidget {
     );
   }
 
+  /// Monta um destino do NavigationBar envolvendo o ícone com Badge quando houver contador.
   NavigationDestination _construirDestino({
     required String icone,
     required String rotulo,
@@ -89,6 +91,7 @@ class MenuNavegacao extends StatelessWidget {
     );
   }
 
+  /// Monta a barra de navegação inferior adaptada às permissões da sessão.
   @override
   Widget build(BuildContext context) {
     final destinos = <NavigationDestination>[

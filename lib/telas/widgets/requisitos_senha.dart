@@ -4,7 +4,10 @@ import '../tema/cores.dart';
 
 /// Regra individual exigida pela política de senhas corporativas do AQUISIO.
 class RegraSenhaItem {
+  /// Descrição exibida para o usuário na lista de requisitos.
   final String descricao;
+
+  /// Função predicado que avalia se a senha cumpre esta regra.
   final bool Function(String senha) atendida;
 
   const RegraSenhaItem({
@@ -21,9 +24,13 @@ class RequisitosSenha extends StatelessWidget {
     this.destacarPendencias = false,
   });
 
+  /// Senha atual digitada para validação em tempo real.
   final String senha;
+
+  /// Quando `true`, destaca regras ainda não cumpridas em vermelho.
   final bool destacarPendencias;
 
+  /// Lista fixa das 5 regras de complexidade alinhadas ao backend Laravel.
   static final List<RegraSenhaItem> regras = [
     RegraSenhaItem(
       descricao: 'Pelo menos 12 caracteres',
@@ -52,6 +59,7 @@ class RequisitosSenha extends StatelessWidget {
     return regras.every((regra) => regra.atendida(senha));
   }
 
+  /// Renderiza a caixa com todas as regras de complexidade da senha.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -82,6 +90,7 @@ class RequisitosSenha extends StatelessWidget {
     );
   }
 
+  /// Renderiza uma regra individual com cor verde quando atendida ou alerta quando pendente.
   Widget _itemRegra(RegraSenhaItem regra) {
     final cumprida = regra.atendida(senha);
     final pendenteComErro = destacarPendencias && !cumprida;

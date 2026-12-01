@@ -5,6 +5,7 @@ import '../app_database.dart';
 
 /// DAO da tabela `produto` (catálogo offline para busca por código, nome, descrição e categoria).
 class ProdutoDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Atualiza o catálogo local de produtos sincronizado da API.
@@ -46,6 +47,7 @@ class ProdutoDAO {
     final busca = termo?.trim();
     if (busca != null && busca.isNotEmpty) {
       final curinga = '%$busca%';
+      // COALESCE evita que descrição nula anule o LIKE na consulta SQLite.
       condicoes.add(
         '(codigo LIKE ? OR nome LIKE ? OR COALESCE(descricao, \'\') LIKE ?)',
       );
@@ -80,6 +82,7 @@ class ProdutoDAO {
       for (final linha in linhas)
         int.parse(linha['id'].toString()): Produto.fromMap(linha),
     };
+    // O operador IN do SQLite não garante ordenação; reordena pela lista original de IDs.
     return [
       for (final id in ids)
         if (porId.containsKey(id)) porId[id]!,

@@ -57,6 +57,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     return CoresAquisio.textoSuave;
   });
 
+  /// Define o estado inicial da tela conforme validade do link/token recebido.
   @override
   void initState() {
     super.initState();
@@ -65,6 +66,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
         : _EstadoRedefinicao.invalido;
   }
 
+  /// Libera os controllers da nova senha e da confirmação.
   @override
   void dispose() {
     _novaSenhaController.dispose();
@@ -72,6 +74,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     super.dispose();
   }
 
+  /// Valida se a nova senha cumpre todas as regras de complexidade exigidas.
   String? _validarNovaSenha(String? valor) {
     final senha = valor ?? '';
     if (senha.isEmpty) return 'Informe a nova senha.';
@@ -81,6 +84,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     return null;
   }
 
+  /// Valida se a confirmação coincide com a nova senha digitada.
   String? _validarConfirmacao(String? valor) {
     final confirmacao = valor ?? '';
     if (confirmacao.isEmpty) return 'Confirme a nova senha.';
@@ -90,6 +94,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     return null;
   }
 
+  /// Envia o token e a nova senha para a API e atualiza o estado para concluído ou inválido.
   Future<void> _redefinirSenha() async {
     FocusScope.of(context).unfocus();
     setState(() {
@@ -131,10 +136,12 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     }
   }
 
+  /// Retorna à primeira rota (tela de login) limpando as rotas intermediárias.
   void _voltarParaLogin() {
     Navigator.of(context).popUntil((rota) => rota.isFirst);
   }
 
+  /// Monta o layout responsivo com fundo quadriculado, marca e cartão central.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -189,6 +196,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Seleciona o conteúdo do cartão conforme o estado atual (formulário, inválido ou concluído).
   Widget _construirCartao() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
@@ -217,6 +225,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Formulário de cadastro da nova senha com indicador em tempo real dos requisitos.
   Widget _conteudoFormulario() {
     return Form(
       key: _formKey,
@@ -325,6 +334,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Mensagem exibida quando o link ou token de recuperação expirou ou é inválido.
   Widget _conteudoLinkInvalido() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -387,6 +397,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Confirmação exibida após concluir a redefinição de senha com sucesso.
   Widget _conteudoConcluido() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -438,6 +449,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Caixa de alerta vermelho exibida quando ocorre erro na API ou rede.
   Widget _alertaErro(String mensagem) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -475,6 +487,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Botão principal com indicador de carregamento durante o envio.
   Widget _botaoPrimario({required String rotulo, required VoidCallback? acao}) {
     return Container(
       decoration: BoxDecoration(
@@ -520,6 +533,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Rótulo padronizado exibido acima dos campos de senha.
   Widget _rotulo(String texto) {
     return Text(
       texto,
@@ -531,6 +545,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Decoração padronizada dos campos de senha com alternância de visibilidade.
   InputDecoration _decoracaoSenha({
     required String dica,
     required bool visivel,
@@ -596,6 +611,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
+  /// Rodapé institucional exibido na base da tela.
   Widget _rodape() {
     return Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),

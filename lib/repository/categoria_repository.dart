@@ -43,6 +43,7 @@ class CategoriaRepository {
       if (rawList is List) {
         for (final item in rawList) {
           if (item is Map<String, dynamic>) {
+            // Categorias reservadas são internas do sistema web e não aparecem no catálogo mobile.
             if (item['reservada'] == true || item['reservada'] == 1) {
               continue;
             }

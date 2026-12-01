@@ -1,10 +1,21 @@
 /// Unidade empresarial (matriz ou filial) vinculada ao usuário autenticado.
 class OpcaoEstabelecimento {
+  /// Identificador da unidade no servidor.
   final int id;
+
+  /// Código interno da unidade (ex.: `001`).
   final String codigo;
+
+  /// Razão/nome fantasia da unidade.
   final String nome;
+
+  /// CNPJ formatado para exibição.
   final String cnpj;
+
+  /// Cidade e UF formatadas ou rótulo padrão (`Unidade Matriz` / `Filial`).
   final String cidadeUf;
+
+  /// Indica se esta unidade é a matriz da empresa.
   final bool matriz;
 
   const OpcaoEstabelecimento({
@@ -16,6 +27,7 @@ class OpcaoEstabelecimento {
     this.matriz = false,
   });
 
+  /// Nome formatado com código da unidade (ex.: `001 — Matriz`).
   String get nomeFormatado => '$codigo — $nome';
 
   /// Constrói a unidade a partir do JSON retornado por `/api/auth/contextos` ou `/api/estabelecimentos`.
@@ -56,6 +68,7 @@ class OpcaoEstabelecimento {
     );
   }
 
+  /// Formata o CNPJ com pontuação padrão ou usa fallback quando inválido.
   static String _formatarCnpj(String valor) {
     final digitos = valor.replaceAll(RegExp(r'\D'), '');
     if (digitos.length != 14) {

@@ -33,12 +33,19 @@ class TelaSelecaoEstabelecimento extends StatefulWidget {
       _TelaSelecaoEstabelecimentoState();
 }
 
+/// Estado que gerencia a lista de unidades disponíveis e a unidade selecionada.
 class _TelaSelecaoEstabelecimentoState
     extends State<TelaSelecaoEstabelecimento> {
+  /// Lista atual de estabelecimentos (inicialmente recebida e depois atualizada via API).
   late List<OpcaoEstabelecimento> _estabelecimentos;
+
+  /// Identificador do estabelecimento atualmente marcado pelo usuário.
   late int _idSelecionado;
+
+  /// Bloqueia toques repetidos enquanto confirma a troca na API.
   bool _confirmando = false;
 
+  /// Define a unidade inicial selecionada e busca a lista atualizada na API.
   @override
   void initState() {
     super.initState();
@@ -58,6 +65,7 @@ class _TelaSelecaoEstabelecimentoState
     }
   }
 
+  /// Busca a lista atualizada de estabelecimentos na API em segundo plano.
   Future<void> _carregarEstabelecimentosDaApi() async {
     try {
       final remotos = await AquisioRepository.instance.listarEstabelecimentos();
@@ -74,12 +82,14 @@ class _TelaSelecaoEstabelecimentoState
     } catch (_) {}
   }
 
+  /// Confirma a unidade escolhida, devolvendo ao Perfil no modo troca ou abrindo a tela inicial.
   Future<void> _confirmarEscolha() async {
     final escolhido = _estabelecimentos.firstWhere(
       (item) => item.id == _idSelecionado,
       orElse: () => _estabelecimentos.first,
     );
 
+    // No modo troca (aberto pelo Perfil), apenas devolve a unidade selecionada.
     if (widget.modoTroca) {
       Navigator.of(context).pop(escolhido);
       return;
@@ -103,6 +113,7 @@ class _TelaSelecaoEstabelecimentoState
     );
   }
 
+  /// Encerra a sessão atual e limpa a pilha de navegação até o login.
   Future<void> _sairParaLogin() async {
     await AuthRepository.instance.logout();
     if (!mounted) return;
@@ -112,6 +123,7 @@ class _TelaSelecaoEstabelecimentoState
     );
   }
 
+  /// Constrói a tela de escolha de unidade (ou troca de estabelecimento pelo Perfil).
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -175,6 +187,7 @@ class _TelaSelecaoEstabelecimentoState
     );
   }
 
+  /// Cartão central com a lista de unidades disponíveis, botão confirmar e ação de sair.
   Widget _cartaoSelecao() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
@@ -294,6 +307,7 @@ class _TelaSelecaoEstabelecimentoState
     );
   }
 
+  /// Card selecionável exibindo código, nome, CNPJ, cidade/UF e selo de Matriz.
   Widget _itemEstabelecimento(OpcaoEstabelecimento unidade) {
     final selecionado = unidade.id == _idSelecionado;
 

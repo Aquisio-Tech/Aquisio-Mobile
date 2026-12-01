@@ -5,6 +5,7 @@ import '../app_database.dart';
 
 /// DAO da tabela `categoria` (catálogo local para a busca aninhada de 2º nível).
 class CategoriaDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Atualiza o catálogo local de categorias recebido da API em lote.

@@ -107,6 +107,7 @@ class NotificacaoRepository {
   }) async {
     if (modoTesteOffline) return;
 
+    // Atualiza primeiro no SQLite para refletir imediatamente no contador da tela mesmo offline.
     if (usarBancoLocal) {
       try {
         await marcarComoLida(id);
@@ -116,6 +117,7 @@ class NotificacaoRepository {
     try {
       await api.post('/notificacoes/$id/lida');
     } on AuthApiException catch (e) {
+      // Se estiver offline, enfileira a confirmação de leitura para envio posterior.
       if (e.semConexao && usarBancoLocal) {
         await _filaRepository.enfileirar(
           FilaSincronizacao(
@@ -139,6 +141,7 @@ class NotificacaoRepository {
   }) async {
     if (modoTesteOffline) return;
 
+    // Marca todas no banco local antes de tentar a API para manter feedback instantâneo.
     if (usarBancoLocal) {
       try {
         await marcarTodasComoLidas();
@@ -148,6 +151,7 @@ class NotificacaoRepository {
     try {
       await api.post('/notificacoes/marcar-todas');
     } on AuthApiException catch (e) {
+      // Sem internet, agenda a marcação em lote na fila FIFO.
       if (e.semConexao && usarBancoLocal) {
         await _filaRepository.enfileirar(
           FilaSincronizacao(

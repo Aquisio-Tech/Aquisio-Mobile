@@ -68,7 +68,9 @@ class FilaSincronizacaoRepository {
         if (item.id != null) {
           await registrarFalha(item.id!, e.message);
         }
+        // Interrompe na primeira falha de rede para preservar a ordem FIFO das operações.
         if (e.semConexao) break;
+        // Erro de regra/validação do servidor: marca o registro local para revisão do usuário.
         if (item.entidade == 'solicitacao') {
           await solicitacaoRepository.marcarErroSincronizacao(item.registroId);
         }
@@ -77,6 +79,7 @@ class FilaSincronizacaoRepository {
     return enviados;
   }
 
+  /// Despacha uma operação individual da fila FIFO (`criar`, `atualizar`, `cancelar` ou leitura de notificação).
   Future<void> _enviarItem({
     required AuthApiClient api,
     required SolicitacaoRepository solicitacaoRepository,

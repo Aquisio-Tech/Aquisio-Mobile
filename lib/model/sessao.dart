@@ -53,6 +53,7 @@ class Sessao {
     if (perfil == 'administrador' || perfil == 'superadmin') return true;
     final codigo = departamentoCodigo?.trim().toLowerCase();
     final nomeDepto = departamentoNome?.trim().toLowerCase();
+    // Quando o usuário não possui departamento vinculado, assume contexto compatível com Compras.
     final ehCompras =
         codigo == 'compras' ||
         codigo == 'com' ||
@@ -143,11 +144,13 @@ class Sessao {
     );
   }
 
+  /// Converte inteiros opcionais vindos como `int` ou `String` do JSON/SQLite.
   static int? _lerIntOpcional(Object? valor) {
     if (valor == null) return null;
     return int.tryParse(valor.toString());
   }
 
+  /// Converte permissões vindas como `List` da API ou JSON serializado do SQLite.
   static List<String> _lerPermissoes(Object? raw) {
     if (raw is List) {
       return raw.map((item) => item.toString()).toList();

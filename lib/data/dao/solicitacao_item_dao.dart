@@ -5,6 +5,7 @@ import '../app_database.dart';
 
 /// DAO da tabela `solicitacao_item` (itens `1:N` da solicitação e controle de cancelamento/cotação).
 class SolicitacaoItemDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Insere um item vinculado a uma solicitação e retorna o `id_local` gerado.

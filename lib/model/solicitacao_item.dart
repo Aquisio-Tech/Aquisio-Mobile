@@ -81,6 +81,7 @@ class SolicitacaoItem {
       'concluido',
       'cancelado',
     };
+    // A API pode enviar o status numérico do produto (1/0) no item; nesses casos, herda o status da capa.
     final statusItem = (statusStr != null && statusPermitidosItem.contains(statusStr))
         ? statusStr
         : statusPadrao;
@@ -115,6 +116,7 @@ class SolicitacaoItem {
           ? (int.tryParse(map['numero_item'].toString()) ?? ordemPadrao)
           : ordemPadrao,
       produtoId: prodId,
+      // Aceita separador decimal com vírgula vindo de entrada manual.
       quantidade: double.tryParse(
             (map['quantidade'] ?? '0').toString().replaceAll(',', '.'),
           ) ??

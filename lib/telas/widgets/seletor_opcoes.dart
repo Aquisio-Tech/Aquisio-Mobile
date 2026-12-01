@@ -11,8 +11,13 @@ class OpcaoSeletor<T> {
     this.subtitulo,
   });
 
+  /// Valor retornado ao selecionar esta opção.
   final T valor;
+
+  /// Texto principal exibido na linha do seletor.
   final String rotulo;
+
+  /// Descrição secundária opcional exibida abaixo do rótulo.
   final String? subtitulo;
 }
 
@@ -32,23 +37,43 @@ class SeletorOpcoes<T> extends StatefulWidget {
     this.chaveCampo,
   });
 
+  /// Valor atualmente marcado como selecionado.
   final T valorSelecionado;
+
+  /// Lista de opções exibidas ao expandir o seletor.
   final List<OpcaoSeletor<T>> opcoes;
+
+  /// Controla se a camada flutuante de opções está visível.
   final bool aberto;
+
+  /// Callback acionado ao tocar no botão principal do seletor.
   final VoidCallback aoAlternarAbertura;
+
+  /// Callback acionado quando o usuário escolhe uma opção da lista.
   final ValueChanged<T> aoSelecionar;
+
+  /// Chave opcional aplicada ao botão principal (útil em testes).
   final Key? chaveCampo;
 
   @override
   State<SeletorOpcoes<T>> createState() => _SeletorOpcoesState<T>();
 }
 
+/// Estado do [SeletorOpcoes] responsável pelo overlay flutuante ancorado ao campo.
 class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
+  /// Controlador que exibe/oculta o menu suspenso em camada flutuante (`OverlayPortal`).
   final OverlayPortalController _overlayCtrl = OverlayPortalController();
+
+  /// Vínculo espacial entre o botão âncora (`CompositedTransformTarget`) e o menu (`Follower`).
   final LayerLink _layerLink = LayerLink();
+
+  /// Chave usada para medir a largura exata do botão âncora antes de abrir o menu.
   final GlobalKey _chaveAncora = GlobalKey();
+
+  /// Largura medida do botão para deixar o menu suspenso do mesmo tamanho.
   double _larguraCampo = 0;
 
+  /// Abre o overlay suspenso na inicialização caso o seletor já comece aberto.
   @override
   void initState() {
     super.initState();
@@ -62,6 +87,7 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
     }
   }
 
+  /// Sincroniza abertura/fechamento do OverlayPortal conforme o estado controlado pelo pai.
   @override
   void didUpdateWidget(covariant SeletorOpcoes<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -78,6 +104,7 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
     }
   }
 
+  /// Mede a largura do campo âncora para dimensionar o menu suspenso igual ao botão.
   void _atualizarLargura() {
     final box =
         _chaveAncora.currentContext?.findRenderObject() as RenderBox?;
@@ -86,6 +113,7 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
     }
   }
 
+  /// Constrói o botão âncora vinculado ao menu suspenso em OverlayPortal.
   @override
   Widget build(BuildContext context) {
     final selecionada = widget.opcoes.firstWhere(
@@ -223,6 +251,7 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
     );
   }
 
+  /// Linha clicável de opção dentro do menu suspenso com destaque visual quando selecionada.
   Widget _linhaOpcao(OpcaoSeletor<T> opcao) {
     final ativa = opcao.valor == widget.valorSelecionado;
     return Material(

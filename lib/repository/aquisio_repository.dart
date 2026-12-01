@@ -49,6 +49,7 @@ class AquisioRepository {
   final NotificacaoRepository _notificacaoRepo = NotificacaoRepository();
   final FilaSincronizacaoRepository _filaRepo = FilaSincronizacaoRepository();
 
+  /// Indica se o repositório está rodando em modo simulado offline para testes de widget.
   bool get modoTesteOffline => _modoTesteOffline;
 
   /// Verifica a alcançabilidade da API (`/sanctum/csrf-cookie`) com timeouts curtos.
@@ -57,6 +58,7 @@ class AquisioRepository {
   Future<bool> verificarConexaoApi() async {
     if (_modoTesteOffline) return true;
     try {
+      // Endpoint público do Sanctum usado apenas como sonda leve de conectividade.
       await _api.get(
         '/sanctum/csrf-cookie',
         connectionTimeoutOverride: const Duration(seconds: 3),
@@ -102,6 +104,7 @@ class AquisioRepository {
       );
     }
 
+    // Dispara categorias e produtos em paralelo para reduzir o tempo total da sincronização.
     final resultados = await Future.wait<Object>([
       listarCategorias(),
       listarProdutos(),
@@ -119,6 +122,7 @@ class AquisioRepository {
   /// Despacha primeiro a fila offline (FIFO) e depois sincroniza as solicitações do departamento.
   Future<List<Solicitacao>> listarSolicitacoes() async {
     if (_usarBancoLocal && !_modoTesteOffline) {
+      // Envia pendências locais antes de baixar o estado atualizado do servidor.
       try {
         await sincronizarFilaPendente();
       } catch (_) {}

@@ -67,6 +67,7 @@ class ProdutoRepository {
         }
       }
 
+      // Atualiza cache em memória e SQLite apenas na sincronização completa (sem filtros).
       if ((busca == null || busca.trim().isEmpty) && categoriaId == null) {
         CatalogoProdutosPadrao.atualizarCache(produtos: produtos);
         if (usarBancoLocal) {
@@ -79,6 +80,7 @@ class ProdutoRepository {
       return produtos;
     } on AuthApiException catch (e) {
       if (e.semConexao && usarBancoLocal) {
+        // Sem conexão, carrega inclusive produtos inativos para manter histórico/repetição íntegros.
         final todosLocais = await listar(apenasAtivos: false);
         if (todosLocais.isNotEmpty) {
           CatalogoProdutosPadrao.atualizarCache(produtos: todosLocais);

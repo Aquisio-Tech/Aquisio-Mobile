@@ -5,6 +5,7 @@ import '../app_database.dart';
 
 /// DAO da tabela `ordem_compra` (ordens de compra para consulta e autorização do gerente de compras).
 class OrdemCompraDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Salva ou atualiza a capa de uma ordem de compra recebida da API.

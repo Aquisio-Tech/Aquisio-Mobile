@@ -16,10 +16,16 @@ import '../model/sessao.dart';
 class TokenStorage {
   TokenStorage._();
 
+  /// Instância única (Singleton) compartilhada por todo o aplicativo.
   static final TokenStorage instance = TokenStorage._();
 
+  /// Token Bearer atual em memória RAM.
   String? _token;
+
+  /// Sessão do usuário autenticado em memória RAM.
   Sessao? _sessao;
+
+  /// Define se o token/sessão deve ser persistido em arquivo ("Lembrar-me").
   bool _persistirEmDisco = false;
 
   /// Chave de acesso atual enviada para a API no cabeçalho `Authorization: Bearer ...`.

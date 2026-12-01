@@ -6,7 +6,10 @@
 class ApiConfig {
   ApiConfig._();
 
+  /// URL opcional injetada na compilação via `--dart-define=API_URL=...`.
   static const String _urlDefinida = String.fromEnvironment('API_URL');
+
+  /// Endereço padrão de produção da API.
   static const String _urlPadrao = 'https://aquisio.com.br/api';
 
   /// Endereço principal configurado para a API.

@@ -5,6 +5,7 @@ import '../app_database.dart';
 
 /// DAO da tabela `sessao` (mantém o registro único do usuário autenticado).
 class SessaoDAO {
+  /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Salva ou substitui o contexto único da sessão ativa no aparelho.
