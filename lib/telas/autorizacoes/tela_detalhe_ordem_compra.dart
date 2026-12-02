@@ -51,14 +51,13 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
   /// Indica requisição em andamento para evitar cliques repetidos.
   bool _processando = false;
 
-  /// Inicializa o estado local com a ordem recebida por parâmetro.
   @override
   void initState() {
     super.initState();
     _ordem = widget.ordemCompra;
   }
 
-  /// Renderiza um ícone SVG da pasta de assets com cor e tamanho configuráveis.
+  /// Renderiza um ícone SVG dos assets com tamanho e cor opcionais.
   Widget _iconeSvg(String nomeArquivo, {double tamanho = 16, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$nomeArquivo',
@@ -87,10 +86,11 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
     return valor.toString().replaceAll('.', ',');
   }
 
-  /// Autoriza ou retira a autorização da ordem de compra na API mediante confirmação.
+  /// Autoriza ou retira a autorização da ordem de compra no servidor.
   Future<void> _alternarAutorizacao(String novoStatus) async {
-    // Evita duplo envio durante a chamada e bloqueia operação offline.
+    // Evita duplo envio enquanto a requisição está em andamento.
     if (_processando) return;
+    // Bloqueia autorização ou retirada quando sem conexão (não entra na fila offline).
     if (widget.semConexao) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -106,6 +106,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
 
     setState(() => _processando = true);
 
+    // Prepara a cópia atualizada para o modo offline de teste ou resposta imediata.
     OrdemCompra atualizada = OrdemCompra(
       id: _ordem.id,
       numero: _ordem.numero,
@@ -118,6 +119,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
       itens: _ordem.itens,
     );
 
+    // Envia a alteração de status ao servidor quando fora do modo offline de teste.
     if (!AquisioRepository.instance.modoTesteOffline) {
       try {
         atualizada = await AquisioRepository.instance
@@ -173,7 +175,6 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
     );
   }
 
-  /// Monta a tela de detalhes da ordem de compra com dados gerais, itens e barra de ações.
   @override
   Widget build(BuildContext context) {
     final oc = _ordem;
@@ -236,6 +237,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
           ),
         ),
       ),
+      // Exibe a barra de ações apenas para usuários com permissão de autorizar ordens e quando o status permite.
       bottomNavigationBar:
           widget.sessao.podeAutorizarOrdensCompra &&
               (oc.podeAutorizar || oc.podeRetirarAutorizacao)
@@ -253,7 +255,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
     );
   }
 
-  /// Card com fornecedor, comprador responsável, datas, valor total e status.
+  /// Cartão com fornecedor, comprador responsável, datas e valor total da ordem de compra.
   Widget _cartaoDadosOrdem(OrdemCompra oc) {
     return BlocoColapsavel(
       headerKey: const Key('cabecalho_dados_ordem_compra'),
@@ -313,7 +315,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
     );
   }
 
-  /// Linha auxiliar de rótulo e valor usada no card de dados gerais.
+  /// Linha de rótulo e valor exibida nos dados gerais.
   Widget _linhaInformacao(String rotulo, String valor) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -344,7 +346,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
     );
   }
 
-  /// Card que lista todos os itens da ordem de compra.
+  /// Cartão com a lista de todos os itens da ordem de compra.
   Widget _cartaoItensOrdem(OrdemCompra oc) {
     return BlocoColapsavel(
       headerKey: const Key('cabecalho_itens_ordem_compra'),
@@ -371,7 +373,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
     );
   }
 
-  /// Linha de detalhe de um item com quantidade, preço unitário, condição e subtotal.
+  /// Linha de detalhe de um item com quantidade, preço unitário, condições e subtotal.
   Widget _linhaItemOrdem(OrdemCompraItem item, {required int indice}) {
     final prod = item.produto;
     final nome = prod != null
@@ -468,7 +470,7 @@ class _TelaDetalheOrdemCompraState extends State<TelaDetalheOrdemCompra> {
     );
   }
 
-  /// Barra inferior fixa com ações de autorizar ou retirar autorização conforme permissão.
+  /// Barra inferior fixa com as ações de autorizar ou retirar autorização conforme o status.
   Widget _barraAcoes(OrdemCompra oc) {
     if (oc.podeAutorizar) {
       return FilledButton.icon(

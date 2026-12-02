@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'cores.dart';
 
-/// Tema do app, montado a partir das cores do AQUISIO.
+/// Tema global do app, montado a partir da paleta [CoresAquisio].
+///
+/// Padroniza Material 3, contraste, alvos mínimos de toque (acessibilidade
+/// 48x48dp), tipografia Montserrat em títulos e aparência dos botões/diálogos.
 ThemeData temaAquisio() {
   return ThemeData(
     useMaterial3: true,
@@ -13,10 +16,12 @@ ThemeData temaAquisio() {
       surface: CoresAquisio.superficie,
     ),
     scaffoldBackgroundColor: CoresAquisio.fundo,
+    // Garante área mínima de toque confortável mesmo em controles compactos.
     materialTapTargetSize: MaterialTapTargetSize.padded,
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: CoresAquisio.primaria,
     ),
+    // Botão primário para ações principais (entrar, salvar, autorizar).
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         elevation: 0,
@@ -31,6 +36,7 @@ ThemeData temaAquisio() {
         textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
       ),
     ),
+    // Botão secundário com borda para ações auxiliares.
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: CoresAquisio.textoSecundario,
@@ -45,6 +51,7 @@ ThemeData temaAquisio() {
         textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
       ),
     ),
+    // Botão de texto para links internos e ações discretas.
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: CoresAquisio.primaria,
@@ -57,15 +64,17 @@ ThemeData temaAquisio() {
         textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
       ),
     ),
+    // Botões de ícone com área mínima de toque de 48x48 dp para acessibilidade.
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         minimumSize: const Size(48, 48),
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
     ),
+    // Aparência padrão dos diálogos de confirmação, erro e justificativa.
     dialogTheme: DialogThemeData(
       backgroundColor: CoresAquisio.superficie,
-      surfaceTintColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent, // Evita tonalização automática do Material 3 sobre o fundo branco.
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: CoresAquisio.borda),

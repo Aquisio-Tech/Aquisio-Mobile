@@ -25,11 +25,10 @@ class TelaEsqueciSenha extends StatefulWidget {
 
 /// Estado que controla o formulário de solicitação de recuperação e o cronômetro de reenvio.
 class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
-  // Chave do Form e controlador do campo de e-mail.
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _emailController;
 
-  // Flags de fluxo (formulário vs confirmação), cooldown de 60s e erro de envio.
+  // Alterna entre formulário e confirmação, controla a espera de 60s para reenvio e erros do servidor.
   bool _enviado = false;
   bool _carregando = false;
   int _segundosRestantes = 60;
@@ -38,6 +37,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
   AutovalidateMode _modoValidacao = AutovalidateMode.disabled;
   Timer? _cronometro;
 
+  // Expressão básica para validar o formato do e-mail antes de consultar o servidor.
   static final _padraoEmail = RegExp(r'^\S+@\S+(\.\S+)?$');
 
   static const _estiloCampo = TextStyle(
@@ -54,24 +54,22 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
     return CoresAquisio.textoSuave;
   });
 
-  /// Inicializa o controller com o e-mail preenchido na tela de login, se houver.
+  /// Inicializa o controlador com o e-mail preenchido na tela de login, se houver.
   @override
   void initState() {
     super.initState();
-    // Pré-preenche o campo caso o usuário já tenha digitado o e-mail na tela de login.
     _emailController = TextEditingController(text: widget.emailInicial ?? '');
   }
 
-  /// Cancela o timer de reenvio e libera o controller ao sair da tela.
+  /// Cancela o cronômetro de reenvio e libera o controlador ao sair da tela.
   @override
   void dispose() {
-    // Cancela o cronômetro ativo antes de descartar o controller para evitar vazamento.
     _cronometro?.cancel();
     _emailController.dispose();
     super.dispose();
   }
 
-  /// Valida o preenchimento e o formato do e-mail para envio do link.
+  /// Verifica preenchimento e formato básico do e-mail para envio do link.
   String? _validarEmail(String? valor) {
     final email = valor?.trim() ?? '';
     if (email.isEmpty) return 'Informe seu e-mail corporativo.';
@@ -83,7 +81,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
 
   /// Inicia a contagem regressiva de 60 segundos antes de liberar o reenvio do link.
   void _iniciarContagemReenvio() {
-    // Cancela eventual timer anterior para não acumular contagens simultâneas.
+    // Cancela eventual cronômetro anterior para não acumular contagens simultâneas.
     _cronometro?.cancel();
     setState(() => _segundosRestantes = 60);
 
@@ -101,11 +99,11 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
     });
   }
 
-  /// Solicita à API o envio do link de redefinição de senha por e-mail.
+  /// Solicita ao servidor o envio do link de redefinição de senha por e-mail.
   Future<void> _solicitarLink() async {
     FocusScope.of(context).unfocus();
 
-    // Mantém validação manual até a primeira tentativa; depois valida a cada tecla.
+    // Mantém validação manual até a primeira tentativa; depois valida a cada digitação.
     if (!_formKey.currentState!.validate()) {
       setState(() => _modoValidacao = AutovalidateMode.onUserInteraction);
       return;
@@ -116,7 +114,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
       _erroGeral = null;
     });
 
-    // Alterna o cartão para a tela de confirmação e inicia o intervalo de 60s para reenvio.
+    // Exibe a confirmação neutra e inicia a espera de 60s para reenvio.
     final email = _emailController.text.trim();
     try {
       await AuthRepository.instance.solicitarRecuperacaoSenha(email);
@@ -130,6 +128,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
       _iniciarContagemReenvio();
     } on AuthApiException catch (e) {
       if (!mounted) return;
+      // Exibe falha específica retornada pelo servidor (por exemplo, indisponibilidade ou limite).
       setState(() {
         _carregando = false;
         _erroGeral = e.message;
@@ -143,8 +142,9 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
     }
   }
 
-  /// Reenvia a solicitação de recuperação após o término da contagem regressiva.
+  /// Reenvia a solicitação de recuperação após o término da contagem regressiva de 60s.
   Future<void> _reenviarLink() async {
+    // Bloqueia reenvio antes do término do tempo de espera ou durante outra chamada.
     if (_segundosRestantes > 0 || _carregando || _ultimoEmail.isEmpty) return;
 
     setState(() {
@@ -181,13 +181,14 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
     }
   }
 
-  /// Monta a estrutura responsiva com fundo quadriculado, marca e cartão central.
+  /// Monta a tela responsiva com fundo quadriculado, marca e cartão central.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: CoresAquisio.fundo,
       body: FundoQuadriculado(
         child: SafeArea(
+          // Centraliza marca, cartão e rodapé verticalmente em telas mais altas.
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
@@ -236,7 +237,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
     );
   }
 
-  /// Alterna entre o formulário de solicitação e a confirmação de envio.
+  /// Alterna o conteúdo do cartão entre o formulário de solicitação e a confirmação de envio.
   Widget _cartaoRecuperacao() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
@@ -349,6 +350,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
 
   /// Exibe a confirmação neutra de envio, o contador de espera e o botão de reenvio.
   Widget _conteudoConfirmacao() {
+    // Só libera o reenvio quando a contagem de 60s zera e nenhuma chamada está em andamento.
     final podeReenviar = _segundosRestantes == 0 && !_carregando;
 
     return Column(
@@ -391,6 +393,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
           style: TextStyle(fontSize: 13, color: CoresAquisio.textoSuave),
         ),
         const SizedBox(height: 16),
+        // Mensagem propositalmente neutra para não revelar se o e-mail existe no cadastro.
         Text.rich(
           TextSpan(
             style: const TextStyle(
@@ -481,7 +484,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
     );
   }
 
-  /// Exibe a caixa de erro quando a requisição falha na API ou por falta de rede.
+  /// Exibe a caixa de erro quando a solicitação falha no servidor ou por falta de rede.
   Widget _alertaErro(String mensagem) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -519,7 +522,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
     );
   }
 
-  /// Botão principal com indicador de carregamento enquanto aguarda resposta da API.
+  /// Botão principal com indicador de carregamento enquanto aguarda resposta do servidor.
   Widget _botaoPrimario({required String rotulo, required VoidCallback? acao}) {
     return Container(
       decoration: BoxDecoration(
@@ -566,7 +569,7 @@ class _TelaEsqueciSenhaState extends State<TelaEsqueciSenha> {
     );
   }
 
-  /// Decoração padronizada do campo de e-mail com ícone SVG e bordas por estado.
+  /// Decoração padronizada do campo de e-mail.
   InputDecoration _decoracaoEmail() {
     OutlineInputBorder borda(Color cor, [double largura = 1.0]) {
       return OutlineInputBorder(

@@ -23,7 +23,7 @@ class TelaLogin extends StatefulWidget {
   /// Unidades vinculadas ao usuário para seleção após o login quando houver mais de uma.
   final List<OpcaoEstabelecimento> estabelecimentosDisponiveis;
 
-  /// Repositório de autenticação (permite injeção em testes automatizados).
+  /// Repositório de autenticação (permite usar um repositório simulado nos testes).
   final AuthRepository? authRepository;
 
   /// Mensagem informativa exibida ao redirecionar por sessão expirada.
@@ -35,19 +35,19 @@ class TelaLogin extends StatefulWidget {
 
 /// Estado da tela de login responsável por formulário, autenticação e restauração de sessão.
 class _TelaLoginState extends State<TelaLogin> {
-  // Chave do Form e controladores dos campos de entrada.
+  // Chave do formulário e controladores dos campos de entrada.
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _senhaController = TextEditingController();
 
-  // Flags visuais e de erro exibidas durante o login.
+  // Estados visuais e de erro exibidos durante o login.
   bool _senhaVisivel = false;
-  bool _manterConectado = false;
-  bool _carregando = false;
-  bool _acessoBloqueado = false;
-  bool _erroConexao = false;
-  int? _tentativasRestantes;
-  String? _mensagemAlerta;
+  bool _manterConectado = false; // Controla se a sessão permanece salva ao fechar o aplicativo ("Lembrar-me").
+  bool _carregando = false; // Mostra indicador de carregamento e evita duplo clique em "Entrar".
+  bool _acessoBloqueado = false; // Indica conta bloqueada por excesso de tentativas (HTTP 423).
+  bool _erroConexao = false; // Diferencia queda de conexão de credenciais inválidas.
+  int? _tentativasRestantes; // Quantidade restante antes do bloqueio temporário.
+  String? _mensagemAlerta; // Texto exibido na faixa de erro acima dos campos.
 
   /// Ativa validação em tempo real apenas após a primeira tentativa com erro.
   AutovalidateMode _modoValidacao = AutovalidateMode.disabled;
@@ -68,13 +68,13 @@ class _TelaLoginState extends State<TelaLogin> {
     return CoresAquisio.textoSuave;
   });
 
-  /// Exibe alerta inicial e tenta restaurar sessão persistida ("Lembrar-me") após o 1º frame.
+  /// Exibe alerta inicial e tenta restaurar a sessão salva ("Lembrar-me") após a tela montar.
   @override
   void initState() {
     super.initState();
-    _mensagemAlerta = widget.mensagemInicial;
+    _mensagemAlerta = widget.mensagemInicial; // Exibe o motivo quando redirecionado por sessão expirada.
     if (widget.authRepository == null && widget.mensagemInicial == null) {
-      // Aguarda o primeiro frame para navegar com segurança caso exista sessão salva.
+      // Aguarda a tela montar antes de navegar caso exista uma sessão salva.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _tentarRestaurarSessaoSalva();
       });
@@ -83,11 +83,11 @@ class _TelaLoginState extends State<TelaLogin> {
 
   /// Restaura a sessão persistida ("Lembrar-me") e redireciona direto para a tela inicial.
   Future<void> _tentarRestaurarSessaoSalva() async {
-    final repositorio = widget.authRepository ?? AuthRepository.instance;
-    final sessaoSalva = await repositorio.restaurarSessaoAtiva();
+    final repositorio = widget.authRepository ?? AuthRepository.instance; // Permite usar um repositório simulado nos testes.
+    final sessaoSalva = await repositorio.restaurarSessaoAtiva(); // Lê a sessão salva e valida com o servidor ou banco local.
     if (sessaoSalva == null || !mounted) return;
 
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushReplacement( // Substitui a tela de login pela inicial para não voltar com o botão Voltar.
       MaterialPageRoute<void>(
         builder: (_) => TelaInicio(
           sessao: sessaoSalva,
@@ -97,7 +97,7 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
-  /// Libera os controllers dos campos de e-mail e senha ao sair do login.
+  /// Libera os controladores dos campos de e-mail e senha ao sair do login.
   @override
   void dispose() {
     _emailController.dispose();
@@ -123,10 +123,10 @@ class _TelaLoginState extends State<TelaLogin> {
 
   /// Autentica na API, seleciona a unidade quando única e navega para a tela inicial ou seleção de estabelecimento.
   Future<void> _entrar() async {
-    // 1. Fecha o teclado e valida todos os campos do Form; ativa validação em tempo real se falhar.
+    // 1. Fecha o teclado e valida todos os campos; ativa validação ao digitar se falhar.
     FocusScope.of(context).unfocus();
 
-    if (!_formKey.currentState!.validate()) {
+    if (!_formKey.currentState!.validate()) { // Passa a validar enquanto digita após a primeira falha.
       setState(() => _modoValidacao = AutovalidateMode.onUserInteraction);
       return;
     }
@@ -144,9 +144,9 @@ class _TelaLoginState extends State<TelaLogin> {
     final email = _emailController.text.trim();
     final senha = _senhaController.text;
 
-    // 3. Autentica via POST /auth/login e busca contextos (/auth/contextos).
+    // 3. Autentica o usuário e busca os estabelecimentos vinculados.
     try {
-      final resultado = await repositorio.login(
+      final resultado = await repositorio.login( // Valida credenciais, grava tokens e baixa unidades vinculadas.
         email: email,
         senha: senha,
         manterConectado: _manterConectado,
@@ -160,7 +160,7 @@ class _TelaLoginState extends State<TelaLogin> {
       final unidades = resultado.estabelecimentos;
 
       // Quando há múltiplas unidades, exige escolha antes de carregar os dados da tela inicial.
-      if (unidades.length > 1) {
+      if (unidades.length > 1) { // Direciona para a escolha de estabelecimento se o usuário atua em mais de uma unidade.
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) => TelaSelecaoEstabelecimento(
@@ -172,8 +172,8 @@ class _TelaLoginState extends State<TelaLogin> {
         return;
       }
 
-      // 4. Com unidade única (ou nenhuma), segue direto para TelaInicio removendo o login da pilha.
-      final unica = unidades.firstOrNull;
+      // 4. Com unidade única (ou nenhuma), segue direto para TelaInicio substituindo o login.
+      final unica = unidades.firstOrNull; // Preenche automaticamente o estabelecimento único na sessão.
       final sessaoFinal = Sessao(
         usuarioId: sessaoBase.usuarioId,
         nome: sessaoBase.nome,
@@ -199,7 +199,7 @@ class _TelaLoginState extends State<TelaLogin> {
         ),
       );
     // 5. Estado de erro: exibe alerta com motivo (credenciais, bloqueio 423 ou sem conexão).
-    } on AuthApiException catch (e) {
+    } on AuthApiException catch (e) { // Trata senha incorreta, bloqueio (423) ou falha de conexão mantendo os campos preenchidos.
       if (!mounted) return;
       setState(() {
         _carregando = false;
@@ -259,7 +259,7 @@ class _TelaLoginState extends State<TelaLogin> {
                     ),
                     child: IntrinsicHeight(
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween, // Mantém marca, cartão e rodapé distribuídos verticalmente.
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           const Spacer(flex: 1),
@@ -315,90 +315,90 @@ class _TelaLoginState extends State<TelaLogin> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Acesso Corporativo',
-                style: TextStyle(
-                  fontFamily: 'Montserrat',
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                  color: CoresAquisio.texto,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Sistema de Compras e Cotações',
-                style: TextStyle(fontSize: 13, color: CoresAquisio.textoSuave),
-              ),
-              if (_mensagemAlerta != null) ...[
-                const SizedBox(height: 18),
-                _blocoAlertaAutenticacao(),
-              ],
-              const SizedBox(height: 24),
-              _rotulo('E-mail corporativo'),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [
-                  AutofillHints.email,
-                  AutofillHints.username,
-                ],
-                autocorrect: false,
-                enableSuggestions: false,
-                style: _estiloCampo,
-                onChanged: (_) {
-                  if (_mensagemAlerta != null) {
-                    setState(() => _mensagemAlerta = null);
-                  }
-                },
-                decoration: _decoracao(
-                  dica: 'nome@empresa.com.br',
-                  icone: 'assets/icones/iconeEmail.svg',
-                ),
-                validator: _validarEmail,
-              ),
-              const SizedBox(height: 18),
-              _rotulo('Senha'),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: _senhaController,
-                obscureText: !_senhaVisivel,
-                textInputAction: TextInputAction.done,
-                autofillHints: const [AutofillHints.password],
-                autocorrect: false,
-                enableSuggestions: false,
-                style: _estiloCampo,
-                onChanged: (_) {
-                  if (_mensagemAlerta != null) {
-                    setState(() => _mensagemAlerta = null);
-                  }
-                },
-                decoration: _decoracao(
-                  dica: 'Digite sua senha',
-                  icone: 'assets/icones/iconeSenha.svg',
-                  sufixo: IconButton(
-                    onPressed: () =>
-                        setState(() => _senhaVisivel = !_senhaVisivel),
-                    tooltip: _senhaVisivel ? 'Ocultar senha' : 'Mostrar senha',
-                    splashRadius: 20,
-                    icon: SvgPicture.asset(
-                      _senhaVisivel
-                          ? 'assets/icones/iconeOcultar.svg'
-                          : 'assets/icones/iconeVisualizar.svg',
-                      width: 20,
-                      height: 20,
-                      fit: BoxFit.contain,
-                      colorFilter: const ColorFilter.mode(
-                        CoresAquisio.textoSuave,
-                        BlendMode.srcIn,
-                      ),
+                  const Text(
+                    'Acesso Corporativo',
+                    style: TextStyle(
+                      fontFamily: 'Montserrat',
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: CoresAquisio.texto,
                     ),
                   ),
-                ),
-                validator: _validarSenha,
-                onFieldSubmitted: (_) => _entrar(),
-              ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Sistema de Compras e Cotações',
+                    style: TextStyle(fontSize: 13, color: CoresAquisio.textoSuave),
+                  ),
+                  if (_mensagemAlerta != null) ...[ // Só ocupa espaço na tela quando há erro ativo.
+                    const SizedBox(height: 18),
+                    _blocoAlertaAutenticacao(),
+                  ],
+                  const SizedBox(height: 24),
+                  _rotulo('E-mail corporativo'),
+                  const SizedBox(height: 8),
+                  TextFormField( // Habilita o preenchimento automático do sistema operacional.
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [
+                      AutofillHints.email,
+                      AutofillHints.username,
+                    ],
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    style: _estiloCampo,
+                    onChanged: (_) { // Limpa a faixa de erro assim que o usuário corrige o e-mail.
+                      if (_mensagemAlerta != null) {
+                        setState(() => _mensagemAlerta = null);
+                      }
+                    },
+                    decoration: _decoracao(
+                      dica: 'nome@empresa.com.br',
+                      icone: 'assets/icones/iconeEmail.svg',
+                    ),
+                    validator: _validarEmail,
+                  ),
+                  const SizedBox(height: 18),
+                  _rotulo('Senha'),
+                  const SizedBox(height: 8),
+                  TextFormField( // Envia o formulário ao tocar em Concluir ou Enter no teclado.
+                    controller: _senhaController,
+                    obscureText: !_senhaVisivel,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.password],
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    style: _estiloCampo,
+                    onChanged: (_) {
+                      if (_mensagemAlerta != null) {
+                        setState(() => _mensagemAlerta = null);
+                      }
+                    },
+                    decoration: _decoracao(
+                      dica: 'Digite sua senha',
+                      icone: 'assets/icones/iconeSenha.svg',
+                      sufixo: IconButton( // Alterna a visibilidade da senha sem perder o foco do campo.
+                        onPressed: () =>
+                            setState(() => _senhaVisivel = !_senhaVisivel),
+                        tooltip: _senhaVisivel ? 'Ocultar senha' : 'Mostrar senha',
+                        splashRadius: 20,
+                        icon: SvgPicture.asset(
+                          _senhaVisivel
+                              ? 'assets/icones/iconeOcultar.svg'
+                              : 'assets/icones/iconeVisualizar.svg',
+                          width: 20,
+                          height: 20,
+                          fit: BoxFit.contain,
+                          colorFilter: const ColorFilter.mode(
+                            CoresAquisio.textoSuave,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                      ),
+                    ),
+                    validator: _validarSenha,
+                    onFieldSubmitted: (_) => _entrar(),
+                  ),
               const SizedBox(height: 14),
               _linhaOpcoesSenha(),
               const SizedBox(height: 24),
@@ -523,6 +523,7 @@ class _TelaLoginState extends State<TelaLogin> {
             ),
           ),
         ),
+        // Leva para a recuperação de senha mantendo o e-mail já preenchido.
         TextButton(
           onPressed: _esqueciSenha,
           style: TextButton.styleFrom(
@@ -540,8 +541,9 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
-  /// Botão principal de entrada com indicador de carregamento durante a requisição.
+  /// Botão principal de entrada com sombra sutil e indicador de carregamento durante o envio.
   Widget _botaoEntrar() {
+    // Container usado para aplicar sombra projetada azul ao botão principal.
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
@@ -554,6 +556,7 @@ class _TelaLoginState extends State<TelaLogin> {
         ],
       ),
       child: FilledButton(
+        // Bloqueia novos toques enquanto a entrada estiver em andamento.
         onPressed: _carregando ? null : _entrar,
         style: FilledButton.styleFrom(
           backgroundColor: CoresAquisio.primaria,
@@ -564,6 +567,7 @@ class _TelaLoginState extends State<TelaLogin> {
             borderRadius: BorderRadius.circular(12),
           ),
         ),
+        // Mostra indicador de carregamento branco durante a autenticação.
         child: _carregando
             ? const SizedBox(
                 width: 22,
@@ -598,12 +602,13 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
-  /// Decoração padronizada dos campos de texto com ícone SVG e bordas por estado.
+  /// Decoração padronizada dos campos de texto com ícone e bordas por estado.
   InputDecoration _decoracao({
     required String dica,
     required String icone,
     Widget? sufixo,
   }) {
+    // Função auxiliar local para manter o raio 12px consistente entre todos os estados da borda.
     OutlineInputBorder borda(Color cor, [double largura = 1.0]) {
       return OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -617,6 +622,7 @@ class _TelaLoginState extends State<TelaLogin> {
       filled: true,
       fillColor: CoresAquisio.superficieCampo,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+      // O ícone acompanha automaticamente a cor de foco ou erro do campo.
       prefixIcon: Builder(
         builder: (context) {
           final cor = IconTheme.of(context).color ?? CoresAquisio.textoSuave;
@@ -635,6 +641,7 @@ class _TelaLoginState extends State<TelaLogin> {
       prefixIconConstraints: const BoxConstraints(minWidth: 46, minHeight: 48),
       prefixIconColor: _corIcone,
       suffixIcon: sufixo,
+      // Diferencia visualmente campo normal, focado e com erro.
       enabledBorder: borda(CoresAquisio.bordaCampo),
       focusedBorder: borda(CoresAquisio.primaria, 1.8),
       errorBorder: borda(CoresAquisio.erro, 1.2),
@@ -648,8 +655,9 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
-  /// Rodapé institucional exibido na base da tela de login.
+  /// Selo discreto exibido na base da tela de login.
   Widget _rodape() {
+    // Cadeado e texto indicando ambiente corporativo seguro.
     return Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),
       child: Row(

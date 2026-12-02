@@ -62,7 +62,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
   /// Cópia local das solicitações exibidas na tela.
   late List<Solicitacao> _lista;
 
-  /// Inicializa a lista exibida e aplica eventual filtro de status vindo do dashboard.
+  /// Inicializa a lista e aplica eventual filtro de status recebido.
   @override
   void initState() {
     super.initState();
@@ -70,7 +70,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     _statusFiltro = widget.statusInicial;
   }
 
-  /// Sincroniza a lista local e o filtro quando a TelaInicio atualiza os parâmetros.
+  /// Sincroniza a lista local e o filtro quando os parâmetros da tela pai mudam.
   @override
   void didUpdateWidget(covariant TelaSolicitacoes oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -82,14 +82,13 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     }
   }
 
-  /// Libera o controller de pesquisa ao descartar a tela.
   @override
   void dispose() {
     _buscaCtrl.dispose();
     super.dispose();
   }
 
-  /// Renderiza um ícone SVG da pasta de assets com tamanho e cor configuráveis.
+  /// Renderiza um ícone SVG dos assets com tamanho e cor opcionais.
   Widget _iconeSvg(String nomeArquivo, {double tamanho = 16, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$nomeArquivo',
@@ -108,11 +107,12 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     return '$d/$m/$a';
   }
 
-  /// Lista filtrada por status selecionado e termo de busca (código, justificativa ou solicitante).
+  /// Lista filtrada pelo status selecionado e pelo termo de busca.
   List<Solicitacao> get _solicitacoesFiltradas {
     final termo = _buscaCtrl.text.trim().toLowerCase();
 
     return _lista.where((sol) {
+      // 'aguardando_envio' filtra rascunhos locais que aguardam sincronização.
       if (_statusFiltro != null) {
         if (_statusFiltro == 'aguardando_envio') {
           if (!sol.pendenteSincronizacao) return false;
@@ -123,6 +123,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
 
       if (termo.isEmpty) return true;
 
+      // Rascunhos criados sem conexão usam 'Rascunho local' como termo pesquisável.
       final numeroStr = sol.codigoFormatado ?? 'Rascunho local';
       final numeroMatch =
           numeroStr.toLowerCase().contains(termo) ||
@@ -142,6 +143,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     });
   }
 
+  /// Calcula o próximo `idLocal` e a sugestão de número para novos rascunhos ou repetições.
   (int, int?) _calcularProximosIds() {
     final proximoIdLocal = _lista.isEmpty
         ? 1
@@ -173,6 +175,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
 
     if (nova == null || !mounted) return;
 
+    // Insere a nova solicitação no topo e limpa o filtro de status para garantir visibilidade.
     setState(() {
       _lista.insert(0, nova);
       _statusFiltro = null;
@@ -194,7 +197,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     );
   }
 
-  /// Abre os detalhes da solicitação selecionada e atualiza a lista quando houver mudança.
+  /// Abre os detalhes da solicitação selecionada e atualiza a lista quando houver alteração.
   Future<void> _abrirDetalhes(Solicitacao sol) async {
     final (proximoIdLocal, proximoNumero) = _calcularProximosIds();
     final resultado = await Navigator.of(context).push<Solicitacao>(
@@ -217,9 +220,9 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     }
   }
 
-  /// Substitui a solicitação atualizada na lista (identificada por `idLocal` ou `idServidor`) ou a insere no topo.
+  /// Substitui a solicitação atualizada na lista ou a insere no topo.
   void _atualizarItemNaLista(Solicitacao atualizada) {
-    // Identifica o registro por idLocal (rascunho) ou idServidor (sincronizado), nunca pelo número.
+    // Identifica o registro por idLocal ou idServidor, pois rascunhos ainda não têm número.
     setState(() {
       final index = _lista.indexWhere((item) {
         if (atualizada.idLocal != null && item.idLocal == atualizada.idLocal) {
@@ -242,11 +245,11 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     widget.aoAtualizarLista?.call(_lista);
   }
 
-  /// Monta a tela de solicitações no modo incorporado (aba) ou avulso (push).
   @override
   Widget build(BuildContext context) {
     final conteudo = _construirConteudo();
 
+    // Quando incorporada na barra de abas, dispensa barra superior própria.
     if (widget.incorporada) {
       return conteudo;
     }
@@ -293,7 +296,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     );
   }
 
-  /// Organiza cabeçalho, barra de busca/filtros e a lista de solicitações.
+  /// Organiza cabeçalho, busca/filtros e a lista de solicitações.
   Widget _construirConteudo() {
     final filtradas = _solicitacoesFiltradas;
     final temFiltroAtivo = _buscaCtrl.text.isNotEmpty || _statusFiltro != null;
@@ -310,7 +313,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     );
   }
 
-  /// Cabeçalho da aba Solicitações com contador e botão de nova solicitação.
+  /// Cabeçalho da tela com departamento e botão para nova solicitação.
   Widget _painelCabecalhoETitulo() {
     final nomeDepto = widget.sessao.departamentoNome ?? 'Não informado';
 
@@ -381,7 +384,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     );
   }
 
-  /// Painel com campo de busca textual e chips de filtro por status.
+  /// Painel com campo de busca textual e filtros por status.
   Widget _painelBuscaEFiltros(bool temFiltroAtivo) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -526,7 +529,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     );
   }
 
-  /// Chip clicável para filtrar solicitações por um status específico.
+  /// Filtro clicável para selecionar um status específico.
   Widget _chipFiltroStatus({required String label, required String? status}) {
     final selecionado = _statusFiltro == status;
 
@@ -548,7 +551,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     );
   }
 
-  /// Lista rolável das solicitações filtradas (ou estado vazio com botão de limpar).
+  /// Lista das solicitações filtradas ou mensagem de estado vazio.
   Widget _listaDeSolicitacoes(List<Solicitacao> lista) {
     if (lista.isEmpty) {
       return Container(
@@ -613,7 +616,7 @@ class _TelaSolicitacoesState extends State<TelaSolicitacoes> {
     );
   }
 
-  /// Card resumido de uma solicitação com código, status, data e justificativa.
+  /// Cartão resumido de uma solicitação na listagem.
   Widget _cartaoItemSolicitacao(Solicitacao sol) {
     final codigo = sol.codigoFormatado ?? 'Rascunho local';
     final aguardaEnvio = sol.pendenteSincronizacao;

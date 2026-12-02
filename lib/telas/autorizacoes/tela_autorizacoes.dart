@@ -150,13 +150,13 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
         oc.compradorNome.toLowerCase().contains(termo);
   }
 
-  /// Solicitações abertas, sincronizadas e aptas para autorização do gestor.
+  /// Solicitações abertas, já enviadas ao servidor e aptas para autorização do gestor.
   List<Solicitacao> get _solicitacoesParaAutorizar {
     final lista = widget.solicitacoes
         .where((s) => s.status == 'aberto' && !s.pendenteSincronizacao)
         .where(_correspondeBuscaSolicitacao)
         .toList()
-      ..sort((a, b) => a.dataAbertura.compareTo(b.dataAbertura));
+      ..sort((a, b) => a.dataAbertura.compareTo(b.dataAbertura)); // Mais antigas primeiro (ordem de chegada).
     return lista;
   }
 
@@ -166,7 +166,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
         .where((s) => solicitacaoPodeRetirarAutorizacao(s, widget.sessao))
         .where(_correspondeBuscaSolicitacao)
         .toList()
-      ..sort((a, b) => b.dataAbertura.compareTo(a.dataAbertura));
+      ..sort((a, b) => b.dataAbertura.compareTo(a.dataAbertura)); // Mais recentes primeiro.
     return lista;
   }
 
@@ -194,7 +194,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
           sessao: widget.sessao,
           solicitacao: sol,
           semConexao: widget.semConexao,
-          modoAutorizacao: true,
+          modoAutorizacao: true, // Impede criar, editar ou cancelar itens pelo fluxo de autorização.
           aoAtualizarSolicitacao: widget.aoAtualizarSolicitacao,
         ),
       ),
@@ -229,7 +229,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       return;
     }
 
-    // 1. Monta cópia otimista com status 'autorizado' para atualizar a lista ao confirmar.
+    // Monta uma cópia local já autorizada para atualizar a lista ao concluir.
     Solicitacao atualizada = Solicitacao(
       idLocal: sol.idLocal,
       idServidor: sol.idServidor,
@@ -260,7 +260,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       ],
     );
 
-    // 2. Envia PUT /solicitacoes/{id} à API com o gerente responsável; sem internet já retornou acima.
+    // Envia a autorização para o servidor com o gerente responsável.
     if (!AquisioRepository.instance.modoTesteOffline &&
         sol.idServidor != null) {
       try {
@@ -281,7 +281,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       }
     }
 
-    // 3. Propaga a solicitação atualizada para a TelaInicio e exibe feedback verde.
+    // Atualiza a lista na tela principal e exibe confirmação.
     if (!mounted) return;
     widget.aoAtualizarSolicitacao?.call(atualizada);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -310,7 +310,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       return;
     }
 
-    // 1. Monta cópia otimista voltando o status para 'aberto'.
+    // Monta uma cópia local voltando o status para 'aberto'.
     Solicitacao atualizada = Solicitacao(
       idLocal: sol.idLocal,
       idServidor: sol.idServidor,
@@ -323,7 +323,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       situacaoEnvio: 'sincronizado',
       itens: [
         for (final item in sol.itens)
-          item.status == 'autorizado'
+          item.status == 'autorizado' // Reverte para aberto apenas os itens que estavam autorizados.
               ? SolicitacaoItem(
                   idLocal: item.idLocal,
                   solicitacaoId: item.solicitacaoId,
@@ -339,7 +339,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       ],
     );
 
-    // 2. Envia PUT /solicitacoes/{id} à API limpando gerente e data de autorização.
+    // Envia a alteração ao servidor limpando o gerente responsável e a data de autorização.
     if (!AquisioRepository.instance.modoTesteOffline &&
         sol.idServidor != null) {
       final idServidor = sol.idServidor!;
@@ -366,7 +366,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       }
     }
 
-    // 3. Propaga a solicitação atualizada para a TelaInicio e exibe aviso.
+    // Atualiza a lista na tela principal e informa a retirada da autorização.
     if (!mounted) return;
     widget.aoAtualizarSolicitacao?.call(atualizada);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -380,11 +380,12 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
   }
 
-  /// Autoriza ou retira a autorização de uma ordem de compra mediante confirmação.
+  /// Autoriza ou retira a autorização de uma ordem de compra.
   Future<void> _alternarAutorizacaoOrdem(
     OrdemCompra ordem,
     String novoStatus,
   ) async {
+    // Exige conexão ativa; decisões sobre ordens de compra não entram na fila offline.
     if (widget.semConexao) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -410,6 +411,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       itens: ordem.itens,
     );
 
+    // Envia a alteração de status ao servidor quando fora do modo offline de teste.
     if (!AquisioRepository.instance.modoTesteOffline) {
       try {
         atualizada = await AquisioRepository.instance
@@ -448,7 +450,6 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
   }
 
-  /// Monta a Central de Autorizações com abas, filtros de ação e listagem correspondente.
   @override
   Widget build(BuildContext context) {
     final podeSol = widget.sessao.podeAutorizarSolicitacoes;
@@ -483,6 +484,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _cartaoCabecalho(),
+            // Exibe as abas superiores somente quando o usuário pode autorizar os dois módulos.
             if (ambasAlcadas) ...[
               const SizedBox(height: 12),
               _barraAbasSuperiores(
@@ -538,6 +540,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
       ),
     );
 
+    // Quando incorporada na navegação por abas, dispensa barra superior própria.
     if (widget.incorporada) {
       return corpo;
     }
@@ -735,6 +738,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
 
   /// Campo de busca textual para filtrar solicitações ou ordens de compra.
   Widget _campoPesquisa() {
+    // Adapta o texto de exemplo do campo ao módulo ativo.
     final possuiTexto = _buscaCtrl.text.trim().isNotEmpty;
     final dica = _abaAtiva == AbaModuloAutorizacao.solicitacoes
         ? 'Filtrar solicitação por número, justificativa ou solicitante...'
@@ -786,7 +790,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
   }
 
-  /// Chips de filtro entre itens pendentes de autorização e já autorizados.
+  /// Filtros entre itens pendentes de autorização e já autorizados.
   Widget _filtrosAcao({
     required int totalParaAutorizar,
     required int totalParaDesautorizar,
@@ -896,7 +900,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
   }
 
-  /// Card de solicitação com resumo, ações rápidas de autorização e acesso aos detalhes.
+  /// Cartão de solicitação com resumo, ações rápidas de autorização e acesso aos detalhes.
   Widget _cartaoSolicitacao(Solicitacao sol) {
     final codigo = _codigoSolicitacao(sol);
     final idChave = sol.numero ?? sol.idServidor;
@@ -1012,7 +1016,7 @@ class _TelaAutorizacoesState extends State<TelaAutorizacoes> {
     );
   }
 
-  /// Card de ordem de compra com fornecedor, valor total e ações de autorização.
+  /// Cartão de ordem de compra com fornecedor, valor total e ações de autorização.
   Widget _cartaoOrdemCompra(OrdemCompra oc) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),

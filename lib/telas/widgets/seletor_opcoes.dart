@@ -73,11 +73,12 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
   /// Largura medida do botão para deixar o menu suspenso do mesmo tamanho.
   double _larguraCampo = 0;
 
-  /// Abre o overlay suspenso na inicialização caso o seletor já comece aberto.
+  /// Abre o menu suspenso na inicialização caso o seletor já comece aberto.
   @override
   void initState() {
     super.initState();
     if (widget.aberto) {
+      // Aguarda o primeiro frame para medir a largura do campo antes de abrir o menu.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && widget.aberto) {
           _atualizarLargura();
@@ -87,11 +88,12 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
     }
   }
 
-  /// Sincroniza abertura/fechamento do OverlayPortal conforme o estado controlado pelo pai.
+  /// Sincroniza a exibição do menu flutuante com a propriedade `aberto`.
   @override
   void didUpdateWidget(covariant SeletorOpcoes<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.aberto != oldWidget.aberto) {
+      // Agenda a transição após o frame para não alterar o estado durante a renderização.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (widget.aberto) {
@@ -104,7 +106,7 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
     }
   }
 
-  /// Mede a largura do campo âncora para dimensionar o menu suspenso igual ao botão.
+  /// Mede a largura do botão principal para igualar a largura do menu suspenso.
   void _atualizarLargura() {
     final box =
         _chaveAncora.currentContext?.findRenderObject() as RenderBox?;
@@ -113,9 +115,9 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
     }
   }
 
-  /// Constrói o botão âncora vinculado ao menu suspenso em OverlayPortal.
   @override
   Widget build(BuildContext context) {
+    // Busca a opção correspondente ao valor ativo ou usa a primeira como padrão.
     final selecionada = widget.opcoes.firstWhere(
       (o) => o.valor == widget.valorSelecionado,
       orElse: () => widget.opcoes.first,
@@ -129,12 +131,14 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
             : MediaQuery.sizeOf(ctx).width - 64;
         return Stack(
           children: [
+            // Camada transparente para fechar o menu ao tocar fora dele.
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onTap: widget.aoAlternarAbertura,
               ),
             ),
+            // Menu suspenso ancorado logo abaixo do botão principal.
             CompositedTransformFollower(
               link: _layerLink,
               showWhenUnlinked: false,
@@ -204,6 +208,7 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
               _atualizarLargura();
               widget.aoAlternarAbertura();
             },
+            // Garante altura mínima de 48 dp para facilitar o toque.
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
@@ -251,7 +256,7 @@ class _SeletorOpcoesState<T> extends State<SeletorOpcoes<T>> {
     );
   }
 
-  /// Linha clicável de opção dentro do menu suspenso com destaque visual quando selecionada.
+  /// Linha clicável de uma opção dentro do menu suspenso.
   Widget _linhaOpcao(OpcaoSeletor<T> opcao) {
     final ativa = opcao.valor == widget.valorSelecionado;
     return Material(

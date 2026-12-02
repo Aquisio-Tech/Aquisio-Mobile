@@ -40,7 +40,7 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
   /// Status atualmente selecionado no filtro (`null` = todas).
   String? _statusFiltro;
 
-  /// Opções fixas exibidas nos chips de filtro de status.
+  /// Opções fixas exibidas nos filtros de status.
   static const _filtrosStatus = <(String?, String)>[
     (null, 'Todas'),
     ('aberto', 'Abertas'),
@@ -49,14 +49,13 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     ('concluido', 'Concluídas'),
   ];
 
-  /// Libera o controller de busca ao fechar a listagem de ordens.
   @override
   void dispose() {
     _buscaCtrl.dispose();
     super.dispose();
   }
 
-  /// Renderiza um ícone SVG da pasta de assets com cor e tamanho configuráveis.
+  /// Renderiza um ícone SVG dos assets com tamanho e cor opcionais.
   Widget _iconeSvg(String arquivo, {double tamanho = 16, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$arquivo',
@@ -67,9 +66,9 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     );
   }
 
-  /// Ordens de compra filtradas por status selecionado e termo de busca.
+  /// Ordens de compra filtradas pelo status selecionado e pelo termo de busca.
   List<OrdemCompra> get _ordensFiltradas {
-    // Remove '#' para permitir busca direta pelo código formatado (ex.: #OC20260001).
+    // Remove '#' para permitir pesquisar pelo código formatado (ex.: #OC20260001).
     final termo = _buscaCtrl.text.trim().toLowerCase().replaceAll('#', '');
     final lista = widget.ordensCompra.where((oc) {
       if (_statusFiltro != null && oc.status != _statusFiltro) {
@@ -90,6 +89,7 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
       return true;
     }).toList();
 
+    // Ordena da ordem de compra mais recente (maior número) para a mais antiga.
     lista.sort((a, b) => b.numero.compareTo(a.numero));
     return lista;
   }
@@ -115,7 +115,6 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     );
   }
 
-  /// Monta a tela de listagem de ordens de compra com busca e filtros de status.
   @override
   Widget build(BuildContext context) {
     final filtradas = _ordensFiltradas;
@@ -275,7 +274,7 @@ class _TelaOrdensCompraState extends State<TelaOrdensCompra> {
     );
   }
 
-  /// Card resumido de uma ordem de compra na listagem.
+  /// Cartão resumido de uma ordem de compra na listagem.
   Widget _cartaoOrdem(OrdemCompra oc) {
     return InkWell(
       key: Key('card_consulta_oc_${oc.numero}'),

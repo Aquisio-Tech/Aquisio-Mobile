@@ -14,6 +14,10 @@ import '../widgets/marca_aquisio.dart';
 export '../../data/opcao_estabelecimento.dart';
 
 /// Seleção do estabelecimento ativo logo após o login ou a partir do perfil.
+///
+/// Suporta dois fluxos distintos controlados por [modoTroca]:
+/// - Pós-login (`modoTroca == false`): grava a unidade escolhida na sessão e navega para [TelaInicio].
+/// - Troca rápida pelo Perfil (`modoTroca == true`): devolve a unidade escolhida para a tela anterior.
 class TelaSelecaoEstabelecimento extends StatefulWidget {
   const TelaSelecaoEstabelecimento({
     super.key,
@@ -36,13 +40,12 @@ class TelaSelecaoEstabelecimento extends StatefulWidget {
 /// Estado que gerencia a lista de unidades disponíveis e a unidade selecionada.
 class _TelaSelecaoEstabelecimentoState
     extends State<TelaSelecaoEstabelecimento> {
-  /// Lista atual de estabelecimentos (inicialmente recebida e depois atualizada via API).
+  // Lista atual de unidades (recebida na abertura da tela e atualizada em segundo plano).
   late List<OpcaoEstabelecimento> _estabelecimentos;
 
-  /// Identificador do estabelecimento atualmente marcado pelo usuário.
   late int _idSelecionado;
 
-  /// Bloqueia toques repetidos enquanto confirma a troca na API.
+  // Evita toques repetidos no botão principal enquanto salva a unidade escolhida.
   bool _confirmando = false;
 
   /// Define a unidade inicial selecionada e busca a lista atualizada na API.
@@ -50,6 +53,7 @@ class _TelaSelecaoEstabelecimentoState
   void initState() {
     super.initState();
     _estabelecimentos = List<OpcaoEstabelecimento>.from(widget.estabelecimentos);
+    // Seleciona primeiro a unidade ativa na sessão; se não houver, usa a Matriz ou a primeira da lista.
     final inicial = widget.sessao.estabelecimentoId;
     final existe = _estabelecimentos.any((e) => e.id == inicial);
     _idSelecionado = existe
@@ -60,12 +64,15 @@ class _TelaSelecaoEstabelecimentoState
                   ?.id ??
               _estabelecimentos.first.id);
 
+    // Atualiza a lista de unidades em segundo plano apenas quando conectado ao servidor.
     if (!AquisioRepository.instance.modoTesteOffline) {
       _carregarEstabelecimentosDaApi();
     }
   }
 
-  /// Busca a lista atualizada de estabelecimentos na API em segundo plano.
+  /// Busca a lista atualizada de estabelecimentos em segundo plano.
+  ///
+  /// Falhas silenciosas são ignoradas porque a tela já começa com a lista recebida no login ou perfil.
   Future<void> _carregarEstabelecimentosDaApi() async {
     try {
       final remotos = await AquisioRepository.instance.listarEstabelecimentos();
@@ -82,19 +89,20 @@ class _TelaSelecaoEstabelecimentoState
     } catch (_) {}
   }
 
-  /// Confirma a unidade escolhida, devolvendo ao Perfil no modo troca ou abrindo a tela inicial.
+  /// Confirma a unidade escolhida: devolve ao Perfil no modo troca ou grava na sessão e abre [TelaInicio].
   Future<void> _confirmarEscolha() async {
     final escolhido = _estabelecimentos.firstWhere(
       (item) => item.id == _idSelecionado,
       orElse: () => _estabelecimentos.first,
     );
 
-    // No modo troca (aberto pelo Perfil), apenas devolve a unidade selecionada.
+    // No modo troca (aberto pelo Perfil), apenas retorna a unidade escolhida à tela anterior.
     if (widget.modoTroca) {
       Navigator.of(context).pop(escolhido);
       return;
     }
 
+    // Fluxo pós-login: registra o estabelecimento ativo na sessão antes de entrar no aplicativo.
     setState(() => _confirmando = true);
     final sessaoAtualizada = await AuthRepository.instance
         .selecionarEstabelecimento(
@@ -103,6 +111,7 @@ class _TelaSelecaoEstabelecimentoState
         );
     if (!mounted) return;
 
+    // Substitui esta tela pela inicial para não voltar ao passo de seleção com o botão Voltar.
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => TelaInicio(
@@ -113,7 +122,7 @@ class _TelaSelecaoEstabelecimentoState
     );
   }
 
-  /// Encerra a sessão atual e limpa a pilha de navegação até o login.
+  /// Encerra a sessão atual e limpa as telas anteriores para voltar a [TelaLogin].
   Future<void> _sairParaLogin() async {
     await AuthRepository.instance.logout();
     if (!mounted) return;
@@ -123,11 +132,12 @@ class _TelaSelecaoEstabelecimentoState
     );
   }
 
-  /// Constrói a tela de escolha de unidade (ou troca de estabelecimento pelo Perfil).
+  /// Constrói a tela de escolha de unidade ou troca de estabelecimento pelo Perfil.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: CoresAquisio.fundo,
+      // Exibe barra superior com botão de retorno apenas quando aberta em modo troca pelo Perfil.
       appBar: widget.modoTroca
           ? AppBar(
               backgroundColor: CoresAquisio.superficie,
@@ -169,6 +179,7 @@ class _TelaSelecaoEstabelecimentoState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Exibe a marca no topo apenas no fluxo pós-login; no modo troca a barra superior ocupa esse espaço.
                     if (!widget.modoTroca) ...[
                       const SizedBox(height: 8),
                       const Center(
@@ -277,6 +288,7 @@ class _TelaSelecaoEstabelecimentoState
                     ),
             ),
           ),
+          // Opção de sair disponível apenas no fluxo inicial pós-login para trocar de usuário.
           if (!widget.modoTroca) ...[
             const SizedBox(height: 12),
             Center(
@@ -307,7 +319,7 @@ class _TelaSelecaoEstabelecimentoState
     );
   }
 
-  /// Card selecionável exibindo código, nome, CNPJ, cidade/UF e selo de Matriz.
+  /// Cartão selecionável exibindo código, nome, CNPJ, cidade/UF e selo de Matriz ou Filial.
   Widget _itemEstabelecimento(OpcaoEstabelecimento unidade) {
     final selecionado = unidade.id == _idSelecionado;
 

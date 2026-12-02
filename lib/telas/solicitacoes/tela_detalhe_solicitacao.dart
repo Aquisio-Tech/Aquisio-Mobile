@@ -14,12 +14,10 @@ import 'tela_formulario_solicitacao.dart';
 
 /// Tela de detalhes e acompanhamento da solicitação de compra.
 ///
-/// Segue a estrutura de `VisualizacaoModal.tsx` e `SolicitacaoItensTabelaModal.tsx`
-/// da versão web:
-/// - Exibe cabeçalho oficial (número, departamento, solicitante, justificativa);
-/// - Detalha a lista de itens com código, nome, unidade, quantidade e observações;
-/// - Exibe informações de autorização (quando aprovada) ou motivo (quando cancelada);
-/// - Permite editar solicitação aberta, cancelar itens ou repetir solicitação.
+/// Exibe dados gerais (número, departamento, solicitante e justificativa),
+/// detalha a lista de itens e, conforme o modo de abertura e permissões,
+/// permite editar, cancelar itens, cancelar ou repetir a solicitação, ou
+/// aprovar e retirar autorização.
 class TelaDetalheSolicitacao extends StatefulWidget {
   const TelaDetalheSolicitacao({
     super.key,
@@ -63,14 +61,13 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
   /// Cópia atual da solicitação exibida (atualizada após edição, cancelamento ou aprovação).
   late Solicitacao _solicitacao;
 
-  /// Inicializa o estado com a solicitação recebida para exibição e eventuais edições.
   @override
   void initState() {
     super.initState();
     _solicitacao = widget.solicitacao;
   }
 
-  /// Renderiza um ícone SVG da pasta de assets com tamanho e cor configuráveis.
+  /// Renderiza um ícone SVG dos assets com tamanho e cor opcionais.
   Widget _iconeSvg(String nomeArquivo, {double tamanho = 16, Color? cor}) {
     return SvgPicture.asset(
       'assets/icones/$nomeArquivo',
@@ -99,7 +96,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     return valor.toString().replaceAll('.', ',');
   }
 
-  /// Abre o formulário em modo edição e propaga a solicitação atualizada.
+  /// Abre o formulário em modo edição e atualiza a solicitação ao retornar.
   Future<void> _editarSolicitacao() async {
     final editada = await Navigator.of(context).push<Solicitacao>(
       MaterialPageRoute<Solicitacao>(
@@ -146,9 +143,9 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     Navigator.of(context).pop(nova);
   }
 
-  /// Cancela um item individual removendo-o localmente e enviando os itens restantes à API (ou fila offline).
+  /// Cancela um item individual, removendo-o e enviando os itens restantes ao servidor ou à fila offline.
   Future<void> _cancelarItem(int indiceItem) async {
-    // 1. Impede cancelar a última linha ativa (a API exige pelo menos 1 item no PUT).
+    // Impede cancelar o último item ativo isolado (a solicitação exige ao menos 1 item).
     final ativosCount = _solicitacao.itens
         .where((i) => i.status != 'cancelado')
         .length;
@@ -165,7 +162,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       return;
     }
 
-    // 2. Bloqueia remoção remota caso a solicitação criada offline ainda não tenha idServidor.
+    // Impede cancelar item individual enquanto a solicitação criada offline não for sincronizada.
     if (_solicitacao.idServidor == null &&
         !AquisioRepository.instance.modoTesteOffline) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -180,7 +177,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       return;
     }
 
-    // 3. Pede confirmação explícita ao usuário antes de remover o item da solicitação.
+    // Pede confirmação antes de remover o item da solicitação.
     final item = _solicitacao.itens[indiceItem];
     final nomeProduto = item.produto?.nome ?? 'Item sem produto no catálogo';
 
@@ -223,12 +220,12 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
 
     if (confirmar != true || !mounted) return;
 
-    // O servidor não guarda status por item: o item cancelado sai da solicitação
-    // e o registro fica guardado no banco do sistema (soft delete).
+    // O servidor não guarda status por item: o item cancelado sai da lista ativa
+    // e o registro fica guardado no histórico interno do sistema.
     final novosItens = List<SolicitacaoItem>.from(_solicitacao.itens)
       ..removeAt(indiceItem);
 
-    // 4. Monta cópia atualizada preservando metadados (exercicio e solicitanteId) para o SQLite.
+    // Preserva exercicio e solicitanteId ao atualizar o registro local.
     final atualizada = Solicitacao(
       idLocal: _solicitacao.idLocal,
       idServidor: _solicitacao.idServidor,
@@ -247,13 +244,12 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       itens: novosItens,
     );
 
-    // 5. Envia ao servidor; sem internet, o repository grava o rascunho na fila FIFO e retorna.
+    // Envia ao servidor ou grava na fila offline quando sem conexão.
     var resultado = atualizada;
 
     if (!AquisioRepository.instance.modoTesteOffline &&
         _solicitacao.idServidor != null) {
       final idServidor = _solicitacao.idServidor!;
-      // Envia apenas os itens restantes; o servidor remove o item omitido (soft-delete).
       final itensAtivos = novosItens
           .where((i) => i.status != 'cancelado')
           .map((i) => i.toApiMap())
@@ -269,7 +265,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
             rascunho: atualizada,
           );
         } on AuthApiException catch (e) {
-          // Erros de regra/validação do servidor interrompem; erro de rede já caiu na fila.
+          // Erros de regra do servidor interrompem o fluxo; falhas de rede seguem pela fila offline.
           if (!e.semConexao && mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -294,7 +290,6 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       }
     }
 
-    // 6. Atualiza o estado local da tela, propaga para a lista pai e exibe confirmação.
     if (!mounted) return;
     setState(() => _solicitacao = resultado);
     widget.aoAtualizarSolicitacao?.call(resultado);
@@ -308,7 +303,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
-  /// Cancela a solicitação inteira mediante motivo obrigatório (online ou na fila offline).
+  /// Cancela toda a solicitação mediante motivo obrigatório.
   Future<void> _cancelarSolicitacao() async {
     final motivoCtrl = TextEditingController();
     String? erroMotivo;
@@ -428,6 +423,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       ],
     );
 
+    // Envia o cancelamento ao servidor quando conectado e já sincronizado.
     if (!widget.semConexao &&
         !AquisioRepository.instance.modoTesteOffline &&
         _solicitacao.idServidor != null) {
@@ -480,16 +476,17 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
         item.status == 'concluido';
   }
 
-  /// Verifica se a solicitação autorizada ainda permite retirada de autorização.
+  /// Verifica se a solicitação autorizada ainda permite retirar a autorização.
   bool _podeRetirarAutorizacao(Solicitacao sol) {
     if (!widget.sessao.podeAutorizarSolicitacoes) return false;
     if (sol.status != 'autorizado') return false;
+    // Bloqueia a retirada se algum item já estiver em cotação, ordem de compra ou concluído.
     return !sol.itens.any(_itemEmAndamentoCompras);
   }
 
-  /// Autoriza a solicitação na API (exigindo conexão) e atualiza a tela.
+  /// Autoriza a solicitação no servidor (exigindo conexão) e atualiza a tela.
   Future<void> _autorizarSolicitacao() async {
-    // Autorizações exigem comunicação imediata com a API (nunca vão para fila offline).
+    // Autorizações exigem conexão ativa e nunca entram na fila offline.
     if (widget.semConexao) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -501,6 +498,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       return;
     }
 
+    // Promove a solicitação e seus itens abertos para `autorizado`.
     Solicitacao atualizada = Solicitacao(
       idLocal: _solicitacao.idLocal,
       idServidor: _solicitacao.idServidor,
@@ -566,8 +564,9 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
-  /// Retira a autorização da solicitação na API (exigindo conexão) após confirmação.
+  /// Retira a autorização da solicitação no servidor (exigindo conexão).
   Future<void> _retirarAutorizacaoSolicitacao() async {
+    // Exige conexão ativa para reverter autorização diretamente no servidor.
     if (widget.semConexao) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -591,6 +590,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       status: 'aberto',
       dataAbertura: _solicitacao.dataAbertura,
       situacaoEnvio: 'sincronizado',
+      // Reabre apenas os itens que estavam autorizados, preservando os demais.
       itens: [
         for (final item in _solicitacao.itens)
           item.status == 'autorizado'
@@ -609,6 +609,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
       ],
     );
 
+    // Limpa o gerente responsável e a data de autorização no servidor.
     if (!AquisioRepository.instance.modoTesteOffline &&
         _solicitacao.idServidor != null) {
       final idServidor = _solicitacao.idServidor!;
@@ -648,7 +649,6 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
-  /// Monta a visualização completa da solicitação com dados gerais, itens e ações.
   @override
   Widget build(BuildContext context) {
     final sol = _solicitacao;
@@ -723,7 +723,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
-  /// Banner informativo exibido quando o aparelho está sem conexão com a API.
+  /// Aviso exibido quando a solicitação aguarda conexão para envio.
   Widget _painelAvisoOffline() {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -752,7 +752,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
-  /// Card com código, status, solicitante, datas, justificativa e motivo de cancelamento.
+  /// Cartão com dados gerais, datas, justificativa e motivo de cancelamento.
   Widget _cartaoDadosGerais(Solicitacao sol) {
     return BlocoColapsavel(
       headerKey: const Key('cabecalho_dados_solicitacao'),
@@ -813,7 +813,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
-  /// Linha auxiliar de rótulo e valor exibida nos dados gerais.
+  /// Linha de rótulo e valor exibida nos dados gerais.
   Widget _linhaInformacao(String rotulo, String valor) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -844,7 +844,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
     );
   }
 
-  /// Card com a listagem dos itens da solicitação.
+  /// Cartão com a lista de itens da solicitação.
   Widget _cartaoItensSolicitados(Solicitacao sol) {
     return BlocoColapsavel(
       headerKey: const Key('cabecalho_itens_solicitacao'),
@@ -946,6 +946,7 @@ class _TelaDetalheSolicitacaoState extends State<TelaDetalheSolicitacao> {
               ],
             ),
           ),
+          // Só permite cancelar item fora do modo autorização e enquanto houver mais de 1 item ativo.
           if (!widget.modoAutorizacao &&
               (podeEditar ||
                   (widget.sessao.podeAutorizarSolicitacoes &&

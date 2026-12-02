@@ -30,7 +30,7 @@ class RequisitosSenha extends StatelessWidget {
   /// Quando `true`, destaca regras ainda não cumpridas em vermelho.
   final bool destacarPendencias;
 
-  /// Lista fixa das 5 regras de complexidade alinhadas ao backend Laravel.
+  /// Lista fixa das 5 regras de complexidade exigidas pelo servidor.
   static final List<RegraSenhaItem> regras = [
     RegraSenhaItem(
       descricao: 'Pelo menos 12 caracteres',
@@ -54,12 +54,11 @@ class RequisitosSenha extends StatelessWidget {
     ),
   ];
 
-  /// Indica se a senha cumpre todas as regras mínimas de segurança.
+  /// Indica se a senha cumpre todos os requisitos mínimos de segurança.
   static bool atendeTodas(String senha) {
     return regras.every((regra) => regra.atendida(senha));
   }
 
-  /// Renderiza a caixa com todas as regras de complexidade da senha.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -90,7 +89,7 @@ class RequisitosSenha extends StatelessWidget {
     );
   }
 
-  /// Renderiza uma regra individual com cor verde quando atendida ou alerta quando pendente.
+  /// Exibe um requisito com destaque verde quando atendido ou vermelho após tentativa de envio.
   Widget _itemRegra(RegraSenhaItem regra) {
     final cumprida = regra.atendida(senha);
     final pendenteComErro = destacarPendencias && !cumprida;

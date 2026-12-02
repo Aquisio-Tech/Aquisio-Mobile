@@ -30,6 +30,7 @@ class TelaRedefinirSenha extends StatefulWidget {
   State<TelaRedefinirSenha> createState() => _TelaRedefinirSenhaState();
 }
 
+// Etapas possíveis da tela de redefinição de senha por link.
 enum _EstadoRedefinicao { formulario, invalido, concluido }
 
 class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
@@ -37,6 +38,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
   final _novaSenhaController = TextEditingController();
   final _confirmacaoController = TextEditingController();
 
+  // Controla a etapa exibida, visibilidade das senhas, validação ao digitar e erro geral.
   late _EstadoRedefinicao _estado;
   bool _mostrarNovaSenha = false;
   bool _mostrarConfirmacao = false;
@@ -49,6 +51,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     color: CoresAquisio.texto,
   );
 
+  // Define a cor do ícone do campo conforme erro, foco ou estado padrão.
   static final WidgetStateColor _corIcone = WidgetStateColor.resolveWith((
     estados,
   ) {
@@ -57,16 +60,17 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     return CoresAquisio.textoSuave;
   });
 
-  /// Define o estado inicial da tela conforme validade do link/token recebido.
+  /// Define a etapa inicial da tela conforme a validade do link recebido.
   @override
   void initState() {
     super.initState();
+    // Se o link já chegou marcado como inválido ou expirado, vai direto para a tela de aviso.
     _estado = widget.linkValido
         ? _EstadoRedefinicao.formulario
         : _EstadoRedefinicao.invalido;
   }
 
-  /// Libera os controllers da nova senha e da confirmação.
+  /// Libera os controladores da nova senha e da confirmação ao sair da tela.
   @override
   void dispose() {
     _novaSenhaController.dispose();
@@ -74,7 +78,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     super.dispose();
   }
 
-  /// Valida se a nova senha cumpre todas as regras de complexidade exigidas.
+  /// Verifica se a nova senha cumpre todos os requisitos mínimos de segurança.
   String? _validarNovaSenha(String? valor) {
     final senha = valor ?? '';
     if (senha.isEmpty) return 'Informe a nova senha.';
@@ -84,7 +88,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     return null;
   }
 
-  /// Valida se a confirmação coincide com a nova senha digitada.
+  /// Garante que a confirmação coincida exatamente com a nova senha digitada.
   String? _validarConfirmacao(String? valor) {
     final confirmacao = valor ?? '';
     if (confirmacao.isEmpty) return 'Confirme a nova senha.';
@@ -94,9 +98,10 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     return null;
   }
 
-  /// Envia o token e a nova senha para a API e atualiza o estado para concluído ou inválido.
+  /// Envia o token e a nova senha ao servidor e muda a tela para concluído, inválido ou erro.
   Future<void> _redefinirSenha() async {
     FocusScope.of(context).unfocus();
+    // Ativa validação contínua ao digitar e limpa erro anterior antes de validar.
     setState(() {
       _tentouSubmeter = true;
       _erroGeral = null;
@@ -113,6 +118,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
       );
       if (!mounted) return;
 
+      // Troca o cartão para a confirmação final após o servidor aceitar a nova senha.
       setState(() {
         _carregando = false;
         _estado = _EstadoRedefinicao.concluido;
@@ -121,6 +127,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
       if (!mounted) return;
       setState(() {
         _carregando = false;
+        // Códigos 400, 404 ou 410 indicam link expirado, já usado ou substituído.
         if (e.statusCode == 400 || e.statusCode == 404 || e.statusCode == 410) {
           _estado = _EstadoRedefinicao.invalido;
         } else {
@@ -136,18 +143,19 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     }
   }
 
-  /// Retorna à primeira rota (tela de login) limpando as rotas intermediárias.
+  /// Fecha as telas intermediárias da recuperação e volta para a tela de login.
   void _voltarParaLogin() {
     Navigator.of(context).popUntil((rota) => rota.isFirst);
   }
 
-  /// Monta o layout responsivo com fundo quadriculado, marca e cartão central.
+  /// Monta a tela responsiva com fundo quadriculado, marca e cartão central.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: CoresAquisio.fundo,
       body: FundoQuadriculado(
         child: SafeArea(
+          // Centraliza marca, cartão e rodapé verticalmente em telas mais altas.
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
@@ -196,7 +204,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
-  /// Seleciona o conteúdo do cartão conforme o estado atual (formulário, inválido ou concluído).
+  /// Seleciona o conteúdo do cartão conforme a etapa atual (formulário, inválido ou concluído).
   Widget _construirCartao() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
@@ -225,7 +233,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
-  /// Formulário de cadastro da nova senha com indicador em tempo real dos requisitos.
+  /// Formulário de cadastro da nova senha com validação em tempo real dos requisitos.
   Widget _conteudoFormulario() {
     return Form(
       key: _formKey,
@@ -284,6 +292,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
             validator: _validarNovaSenha,
           ),
           const SizedBox(height: 12),
+          // Lista visual das regras de segurança; destaca pendências após tentativa de envio.
           RequisitosSenha(
             senha: _novaSenhaController.text,
             destacarPendencias: _tentouSubmeter,
@@ -334,7 +343,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
-  /// Mensagem exibida quando o link ou token de recuperação expirou ou é inválido.
+  /// Mensagem exibida quando o link de recuperação expirou ou é inválido.
   Widget _conteudoLinkInvalido() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -379,6 +388,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
           ),
         ),
         const SizedBox(height: 24),
+        // Volta para a tela anterior (solicitação de recuperação) para gerar um novo link.
         _botaoPrimario(
           rotulo: 'Solicitar novo link',
           acao: () => Navigator.of(context).pop(),
@@ -449,7 +459,7 @@ class _TelaRedefinirSenhaState extends State<TelaRedefinirSenha> {
     );
   }
 
-  /// Caixa de alerta vermelho exibida quando ocorre erro na API ou rede.
+  /// Caixa de alerta exibida quando ocorre erro no servidor ou de conexão.
   Widget _alertaErro(String mensagem) {
     return Container(
       padding: const EdgeInsets.all(12),

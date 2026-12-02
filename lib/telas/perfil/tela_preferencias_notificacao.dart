@@ -9,11 +9,11 @@ import '../tema/cores.dart';
 import '../widgets/fundo_quadriculado.dart';
 import '../widgets/seletor_opcoes.dart';
 
-/// Tela dedicada de preferências de notificações push/locais no aparelho.
+/// Tela dedicada às preferências de notificações no aparelho.
 ///
 /// Adapta os blocos visíveis conforme as permissões da [Sessao] (ocultando
 /// opções de Ordens de Compra e Resumo de Autorizações para perfis sem acesso)
-/// e persiste as escolhas via [NotificacaoSistemaService].
+/// e salva as escolhas via [NotificacaoSistemaService].
 class TelaPreferenciasNotificacao extends StatefulWidget {
   const TelaPreferenciasNotificacao({
     super.key,
@@ -34,19 +34,21 @@ class TelaPreferenciasNotificacao extends StatefulWidget {
 /// Estado da tela de preferências que controla qual seletor suspenso está aberto.
 class _TelaPreferenciasNotificacaoState
     extends State<TelaPreferenciasNotificacao> {
-  /// Identificador do seletor atualmente expandido (`'status'`, `'resumo'` ou `null`).
+  // Controla qual menu de opções está aberto ('status', 'resumo' ou null) para evitar sobreposição.
   String? _seletorAberto;
 
-  /// Constrói os blocos de preferências de notificação adaptados ao perfil da sessão.
+  /// Constrói as opções de notificação adaptadas ao perfil da sessão.
   @override
   Widget build(BuildContext context) {
     final servico = NotificacaoSistemaService.instance;
     final ativas = servico.notificacoesAtivas;
+    // Permissões da sessão que definem quais textos e blocos de gerência ficam visíveis.
     final visualizaOrdens = widget.sessao.visualizaOrdensCompra;
     final podeSol = widget.sessao.podeAutorizarSolicitacoes;
     final podeOc = widget.sessao.podeAutorizarOrdensCompra;
     final ehGerente = podeSol || podeOc;
 
+    // Adapta os textos para não citar Ordens de Compra quando o perfil não tem acesso a elas.
     final rotuloStatus = visualizaOrdens
         ? 'Atualizações de solicitações e ordens de compra'
         : 'Atualizações das solicitações';
@@ -58,10 +60,12 @@ class _TelaPreferenciasNotificacaoState
         ? 'Resumo de solicitações e ordens para autorizar'
         : 'Resumo de solicitações para autorizar';
 
+    // Remove a opção `desativada` porque o desligamento total é feito pelo interruptor principal acima.
     final opcoesStatus = FrequenciaNotificacaoStatus.values
         .where((f) => f != FrequenciaNotificacaoStatus.desativada)
         .toList();
 
+    // Ao reativar os alertas, assume `imediata` como padrão se antes estava `desativada`.
     final freqAtual =
         servico.frequenciaStatus == FrequenciaNotificacaoStatus.desativada
         ? FrequenciaNotificacaoStatus.imediata
@@ -119,6 +123,7 @@ class _TelaPreferenciasNotificacaoState
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              // Cartão principal que liga ou desliga todos os alertas neste aparelho.
               Material(
                 color: CoresAquisio.superficie,
                 shape: RoundedRectangleBorder(
@@ -131,6 +136,7 @@ class _TelaPreferenciasNotificacaoState
                   child: InkWell(
                     key: const Key('switch_notificacoes_ativas'),
                     onTap: () async {
+                      // Salva a preferência global e fecha qualquer menu aberto ao desativar.
                       final novoValor = !ativas;
                       await servico.definirNotificacoesAtivas(novoValor);
                       if (mounted) {
@@ -219,7 +225,9 @@ class _TelaPreferenciasNotificacaoState
                   ),
                 ),
               ),
+              // Os cartões de frequência só aparecem enquanto o interruptor principal está ligado.
               if (ativas) ...[
+                // Oculta a opção de verificação local quando as notificações remotas do servidor já estão ativas.
                 if (!servico.pushServidorAtivo) ...[
                   const SizedBox(height: 14),
                   Container(
@@ -268,6 +276,7 @@ class _TelaPreferenciasNotificacaoState
                             OpcaoSeletor(valor: freq, rotulo: freq.rotulo),
                         ],
                         aoSelecionar: (nova) async {
+                          // Salva a nova frequência e fecha o menu de opções.
                           await servico.definirFrequenciaStatus(nova);
                           if (mounted) setState(() => _seletorAberto = null);
                         },
@@ -276,6 +285,7 @@ class _TelaPreferenciasNotificacaoState
                   ),
                 ),
                 ],
+                // Bloco exclusivo para gerentes e aprovadores configurarem o resumo periódico de pendências.
                 if (ehGerente) ...[
                   const SizedBox(height: 14),
                   Container(
@@ -324,6 +334,7 @@ class _TelaPreferenciasNotificacaoState
                               OpcaoSeletor(valor: freq, rotulo: freq.rotulo),
                           ],
                           aoSelecionar: (nova) async {
+                            // Salva a periodicidade escolhida pelo gerente e fecha o menu de opções.
                             await servico.definirFrequenciaResumoGerente(nova);
                             if (mounted) setState(() => _seletorAberto = null);
                           },
@@ -336,6 +347,7 @@ class _TelaPreferenciasNotificacaoState
                               'botao_enviar_resumo_autorizacoes_agora',
                             ),
                             onPressed: () async {
+                              // Força o envio imediato ignorando o intervalo agendado.
                               await servico.verificarResumoAutorizacoesGerente(
                                 sessao: widget.sessao,
                                 solicitacoes: widget.solicitacoesDepartamento,

@@ -20,13 +20,12 @@ class TelaAlterarSenha extends StatefulWidget {
 
 /// Estado da tela de alteração de senha com validação da política de complexidade.
 class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
-  // Chave do Form e controladores dos três campos de senha.
   final _formKey = GlobalKey<FormState>();
   final _senhaAtualController = TextEditingController();
   final _novaSenhaController = TextEditingController();
   final _confirmacaoController = TextEditingController();
 
-  // Controles de visibilidade ("olhinho"), destaque de pendências e carregamento.
+  // Controla visibilidade das senhas, destaque de pendências e envio em andamento.
   bool _mostrarAtual = false;
   bool _mostrarNova = false;
   bool _mostrarConfirmacao = false;
@@ -38,6 +37,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     color: CoresAquisio.texto,
   );
 
+  // Adapta a cor do ícone do campo conforme erro, foco ou estado padrão.
   static final WidgetStateColor _corIcone = WidgetStateColor.resolveWith((
     estados,
   ) {
@@ -46,7 +46,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     return CoresAquisio.textoSuave;
   });
 
-  /// Libera os controllers das senhas atual, nova e confirmação ao sair da tela.
+  /// Libera os controladores das senhas ao sair da tela.
   @override
   void dispose() {
     _senhaAtualController.dispose();
@@ -55,13 +55,13 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     super.dispose();
   }
 
-  /// Valida o preenchimento da senha atual.
+  /// Garante que a senha atual tenha sido informada antes do envio.
   String? _validarSenhaAtual(String? valor) {
     if (valor == null || valor.isEmpty) return 'Informe sua senha atual.';
     return null;
   }
 
-  /// Valida os requisitos mínimos de complexidade e impede repetir a senha atual.
+  /// Aplica a política de complexidade ([RequisitosSenha]) e impede reutilizar a senha atual.
   String? _validarNovaSenha(String? valor) {
     final senha = valor ?? '';
     if (senha.isEmpty) return 'Informe a nova senha.';
@@ -74,7 +74,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     return null;
   }
 
-  /// Confere se a confirmação coincide com a nova senha digitada.
+  /// Confere se a confirmação digitada coincide exatamente com a nova senha.
   String? _validarConfirmacao(String? valor) {
     final confirmacao = valor ?? '';
     if (confirmacao.isEmpty) return 'Confirme a nova senha.';
@@ -84,9 +84,10 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     return null;
   }
 
-  /// Envia a alteração de senha para a API e retorna ao Perfil em caso de sucesso.
+  /// Envia a alteração de senha para o servidor e retorna ao Perfil em caso de sucesso.
   Future<void> _salvarSenha() async {
     FocusScope.of(context).unfocus();
+    // Libera a validação contínua enquanto digita após a primeira tentativa de envio.
     setState(() => _tentouSubmeter = true);
 
     if (!_formKey.currentState!.validate()) return;
@@ -101,6 +102,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
       if (!mounted) return;
 
       setState(() => _carregando = false);
+      // Exibe confirmação na tela e sinaliza sucesso para a tela de Perfil.
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Senha alterada com sucesso!'),
@@ -111,6 +113,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
       Navigator.of(context).pop(true);
     } on AuthApiException catch (e) {
       if (!mounted) return;
+      // Exibe a mensagem de erro retornada pelo servidor (por exemplo, senha atual incorreta).
       setState(() => _carregando = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -121,6 +124,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
       );
     } catch (_) {
       if (!mounted) return;
+      // Mensagem padrão para falhas inesperadas de conexão ou leitura dos dados.
       setState(() => _carregando = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -187,6 +191,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
                       ),
                     ],
                   ),
+                  // Validação automática ao digitar começa apenas após a primeira tentativa de envio.
                   child: Form(
                     key: _formKey,
                     autovalidateMode: _tentouSubmeter
@@ -234,6 +239,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
                           validator: _validarSenhaAtual,
                         ),
                         const SizedBox(height: 18),
+                        // Atualiza a tela ao digitar para manter a lista de requisitos em tempo real.
                         _rotulo('Nova senha'),
                         const SizedBox(height: 8),
                         TextFormField(
@@ -254,6 +260,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
                           validator: _validarNovaSenha,
                         ),
                         const SizedBox(height: 12),
+                        // Lista visual dos requisitos mínimos; destaca pendências após tentativa de envio.
                         RequisitosSenha(
                           senha: _novaSenhaController.text,
                           destacarPendencias: _tentouSubmeter,
@@ -349,7 +356,7 @@ class _TelaAlterarSenhaState extends State<TelaAlterarSenha> {
     );
   }
 
-  /// Decoração padronizada dos campos de senha com alternância de visibilidade.
+  /// Decoração padronizada dos campos de senha com ícone e alternância de visibilidade.
   InputDecoration _decoracaoSenha({
     required String dica,
     required bool visivel,

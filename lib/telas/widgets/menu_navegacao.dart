@@ -46,7 +46,7 @@ class MenuNavegacao extends StatelessWidget {
       AbaMenuAquisio.inicio,
       AbaMenuAquisio.produtos,
       AbaMenuAquisio.solicitacoes,
-      if (exibirAutorizacoes) AbaMenuAquisio.autorizacoes,
+      if (exibirAutorizacoes) AbaMenuAquisio.autorizacoes, // Oculta para quem não possui permissão de aprovar.
       AbaMenuAquisio.perfil,
     ];
   }
@@ -62,7 +62,7 @@ class MenuNavegacao extends StatelessWidget {
     );
   }
 
-  /// Monta um destino do NavigationBar envolvendo o ícone com Badge quando houver contador.
+  /// Monta um item da barra inferior exibindo um selo numérico quando houver pendências.
   NavigationDestination _construirDestino({
     required String icone,
     required String rotulo,
@@ -91,9 +91,9 @@ class MenuNavegacao extends StatelessWidget {
     );
   }
 
-  /// Monta a barra de navegação inferior adaptada às permissões da sessão.
   @override
   Widget build(BuildContext context) {
+    // Monta as 4 ou 5 abas conforme as permissões do usuário.
     final destinos = <NavigationDestination>[
       _construirDestino(icone: 'iconeHouse.svg', rotulo: 'Início'),
       _construirDestino(icone: 'iconeProdutos.svg', rotulo: 'Produtos'),
@@ -101,6 +101,7 @@ class MenuNavegacao extends StatelessWidget {
         icone: 'iconeSolicitacoes.svg',
         rotulo: 'Solicitações',
       ),
+      // Exibe a aba Autorizações com contador apenas para quem aprova.
       if (exibirAutorizacoes)
         _construirDestino(
           icone: 'iconeAutorizarSol.svg',
@@ -110,6 +111,7 @@ class MenuNavegacao extends StatelessWidget {
       _construirDestino(icone: 'iconeUsuario.svg', rotulo: 'Perfil'),
     ];
 
+    // Garante um índice válido caso a lista de abas mude após trocar de perfil.
     final indiceMaximo = destinos.length - 1;
     final indiceSeguro =
         indiceSelecionado > indiceMaximo || indiceSelecionado < 0

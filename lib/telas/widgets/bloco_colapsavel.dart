@@ -55,7 +55,6 @@ class _BlocoColapsavelState extends State<BlocoColapsavel> {
   /// Indica se o conteúdo do bloco está atualmente visível.
   late bool _aberto;
 
-  /// Define o estado inicial (aberto ou fechado) do bloco colapsável.
   @override
   void initState() {
     super.initState();
@@ -67,13 +66,14 @@ class _BlocoColapsavelState extends State<BlocoColapsavel> {
     setState(() => _aberto = !_aberto);
   }
 
-  /// Cabeçalho clicável com ícone, título, badge opcional e seta animada.
+  /// Cabeçalho clicável com ícone, título, etiqueta opcional e seta animada.
   Widget _construirCabecalho() {
     return InkWell(
       key: widget.headerKey,
       onTap: _alternar,
       borderRadius: widget.comMoldura ? null : BorderRadius.circular(10),
       child: ConstrainedBox(
+        // Garante altura mínima de 48 px para área de toque acessível.
         constraints: const BoxConstraints(minHeight: 48),
         child: Padding(
           padding: widget.comMoldura
@@ -133,6 +133,7 @@ class _BlocoColapsavelState extends State<BlocoColapsavel> {
               widget.acaoCabecalho!,
             ],
             const SizedBox(width: 8),
+            // Seta gira 180° quando o bloco está expandido.
             AnimatedRotation(
               turns: _aberto ? 0.5 : 0.0,
               duration: const Duration(milliseconds: 180),
@@ -154,9 +155,9 @@ class _BlocoColapsavelState extends State<BlocoColapsavel> {
     );
   }
 
-  /// Monta o bloco animado com cabeçalho fixo e conteúdo expansível.
   @override
   Widget build(BuildContext context) {
+    // Recorta o conteúdo animado para evitar estouro visual durante a transição.
     final conteudoExpansivel = ClipRect(
       child: AnimatedSize(
         duration: const Duration(milliseconds: 200),
@@ -184,6 +185,7 @@ class _BlocoColapsavelState extends State<BlocoColapsavel> {
       );
     }
 
+    // Modo com moldura envolve cabeçalho e conteúdo em cartão branco com borda.
     return Container(
       decoration: BoxDecoration(
         color: CoresAquisio.superficie,

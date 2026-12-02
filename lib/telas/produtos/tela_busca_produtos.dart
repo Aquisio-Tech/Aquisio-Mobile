@@ -14,13 +14,13 @@ export '../../data/catalogo_produtos_padrao.dart';
 
 /// Tela e componente de busca de produtos com busca aninhada por categoria.
 ///
-/// Segue o comportamento do `LookupModal` do sistema web:
-/// - Sincroniza produtos (`GET /api/produtos`) e categorias (`GET /api/categorias`) da API;
-/// - Filtragem em tempo real por código, nome ou descrição a cada letra digitada;
-/// - Exibição dos produtos solicitados recentemente no topo antes de digitar;
-/// - Busca aninhada (Nível 2) para pesquisar e escolher uma `Categoria` sem
+/// Segue o comportamento da busca do sistema web:
+/// - Sincroniza produtos e categorias com o servidor;
+/// - Filtra em tempo real por código, nome ou descrição a cada letra digitada;
+/// - Exibe os produtos solicitados recentemente no topo antes de digitar;
+/// - Busca aninhada para pesquisar e escolher uma categoria sem
 ///   perder o texto digitado na busca principal de produtos;
-/// - Tratamento do botão voltar do aparelho para retornar um nível na busca.
+/// - Intercepta o botão voltar do aparelho para sair da busca de categoria antes de fechar a tela.
 class TelaBuscaProdutos extends StatefulWidget {
   const TelaBuscaProdutos({
     super.key,
@@ -54,9 +54,9 @@ class TelaBuscaProdutos extends StatefulWidget {
   State<TelaBuscaProdutos> createState() => _TelaBuscaProdutosState();
 }
 
-/// Estado da busca em dois níveis (produtos no nível 1 e categorias no nível 2).
+/// Estado da busca de produtos e da busca aninhada de categorias.
 class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
-  // Controladores dos campos de busca de produtos (nível 1) e categorias (nível 2).
+  // Controladores dos campos de busca de produtos e de categorias.
   final _buscaProdutoCtrl = TextEditingController();
   final _buscaCategoriaCtrl = TextEditingController();
 
@@ -65,10 +65,10 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
   late List<Categoria> _catalogoCategorias;
   late List<int> _idsRecentes;
 
-  /// Categoria escolhida no nível aninhado (`null` = sem filtro de categoria).
+  /// Categoria escolhida na busca por categoria (`null` = sem filtro de categoria).
   Categoria? _categoriaSelecionada;
 
-  /// Controla se a tela está no nível 2 (busca de categoria) ou nível 1 (produtos).
+  /// Controla se a tela exibe a busca de categoria (`true`) ou a lista de produtos (`false`).
   bool _buscandoCategoria = false;
 
   /// Exibe barra de progresso durante a sincronização manual com a API.
@@ -136,7 +136,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
         _idsRecentes = CatalogoProdutosPadrao.idsRecentesAtuais;
         _carregandoApi = false;
       });
-    } on AuthApiException catch (e) {
+    } on AuthApiException catch (e) { // Mantém o catálogo em cache e exibe aviso discreto.
       if (!mounted) return;
       setState(() {
         _carregandoApi = false;
@@ -195,7 +195,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     ].take(5).toList();
   }
 
-  /// Categorias ativas filtradas pelo termo digitado no nível aninhado.
+  /// Categorias ativas filtradas pelo termo digitado na busca de categorias.
   List<Categoria> get _categoriasFiltradas {
     final termo = _buscaCategoriaCtrl.text.trim().toLowerCase();
     return _catalogoCategorias.where((cat) {
@@ -206,8 +206,8 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     }).toList();
   }
 
-  /// Alterna para a busca aninhada de categorias (2º nível).
-  void _abrirBuscaAninhadaCategoria() {
+  /// Alterna para a busca aninhada de categorias.
+  void _abrirBuscaAninhadaCategoria() { // Preserva o termo já digitado na busca de produtos.
     setState(() {
       _buscaCategoriaCtrl.clear();
       _buscandoCategoria = true;
@@ -285,10 +285,10 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
-  /// Monta a tela de busca de produtos (nível 1) ou busca aninhada de categoria (nível 2).
+  /// Monta a tela de busca de produtos ou a busca aninhada de categoria.
   @override
   Widget build(BuildContext context) {
-    final conteudo = PopScope(
+    final conteudo = PopScope( // Volta da busca de categorias para produtos antes de fechar a tela.
       canPop: !_buscandoCategoria,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _buscandoCategoria) {
@@ -300,6 +300,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
           : _construirNivelBuscaProdutos(),
     );
 
+    // Na aba Produtos, dispensa barra superior própria.
     if (widget.incorporada) {
       return conteudo;
     }
@@ -310,6 +311,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
         backgroundColor: CoresAquisio.superficie,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        // Se estiver na busca de categoria, volta para a busca de produtos antes de fechar a tela.
         leading: IconButton(
           tooltip: _buscandoCategoria
               ? 'Voltar para Busca de Produtos'
@@ -347,25 +349,6 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                 ),
               ),
             ),
-            if (_buscandoCategoria) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: CoresAquisio.primariaClara,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: CoresAquisio.infoBorda),
-                ),
-                child: const Text(
-                  'Nível 2',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: CoresAquisio.primaria,
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
         bottom: const PreferredSize(
@@ -377,9 +360,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
-  /// Constrói o Nível 1: busca de produtos com filtro aninhado de categoria
-  /// e seção de produtos solicitados recentemente.
-  /// Nível 1 da busca: filtros, recentes do departamento e resultados de produtos.
+  /// Visão principal de busca: filtros, recentes do departamento e resultados de produtos.
   Widget _construirNivelBuscaProdutos() {
     final possuiFiltroAtivo =
         _buscaProdutoCtrl.text.trim().isNotEmpty ||
@@ -406,6 +387,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
             ),
             const SizedBox(height: 10),
           ],
+          // Avisa quando a atualização falhou, mantendo o catálogo em cache disponível.
           if (_erroSincronizacao != null) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -439,10 +421,12 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
           ],
           _painelFiltrosProdutos(possuiFiltroAtivo),
           const SizedBox(height: 14),
+          // Exibe até 5 produtos recentes apenas antes de aplicar filtro ou busca.
           if (!possuiFiltroAtivo && recentes.isNotEmpty) ...[
             _secaoRecentes(recentes),
             const SizedBox(height: 14),
           ],
+          // Inicia recolhido quando a seção de recentes está visível.
           _painelResultadosProdutos(
             filtrados,
             colapsavel: !possuiFiltroAtivo && recentes.isNotEmpty,
@@ -452,7 +436,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
-  /// Cabeçalho informativo da aba Produtos quando incorporada na tela inicial.
+  /// Cabeçalho da aba Produtos quando incorporada na tela inicial.
   Widget _cabecalhoAbaProdutos() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -501,7 +485,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
-  /// Painel com campo de busca textual, seletor de categoria e indicador de atualização.
+  /// Painel com campo de busca textual e seletor de categoria.
   Widget _painelFiltrosProdutos(bool possuiFiltroAtivo) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -613,6 +597,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
             ),
           ),
           const SizedBox(height: 6),
+          // Abre a busca aninhada de categorias preservando o termo já digitado.
           InkWell(
             key: const Key('botao_abrir_busca_categoria'),
             onTap: _abrirBuscaAninhadaCategoria,
@@ -655,6 +640,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                       ),
                     ),
                   ),
+                  // Remove apenas o filtro de categoria mantendo o texto digitado.
                   if (_categoriaSelecionada != null)
                     IconButton(
                       tooltip: 'Remover categoria',
@@ -725,7 +711,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
-  /// Lista paginável/colapsável dos produtos encontrados para o filtro atual.
+  /// Lista dos produtos encontrados para o filtro atual.
   Widget _painelResultadosProdutos(
     List<Produto> produtos, {
     bool colapsavel = false,
@@ -813,8 +799,9 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
-  /// Linha de exibição de um produto com código, nome, categoria e unidade.
+  /// Linha de produto com código, unidade, categoria e botão de seleção opcional.
   Widget _linhaProduto(Produto produto, {bool destaqueRecente = false}) {
+    // Habilita a seleção apenas quando a tela foi aberta a partir de um formulário.
     final podeClicar =
         widget.modoSelecao || widget.aoSelecionarProduto != null;
 
@@ -929,8 +916,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
     );
   }
 
-  /// Constrói o Nível 2: busca aninhada de categorias (`LookupModal` nível 2).
-  /// Nível 2 da busca: listagem filtrável de categorias para seleção.
+  /// Visão de categorias da busca aninhada: pesquisa categorias sem perder o texto digitado em produtos.
   Widget _construirNivelBuscaCategoria() {
     final categorias = _categoriasFiltradas;
 
@@ -950,6 +936,7 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
             children: [
               Row(
                 children: [
+                  // Volta para a busca de produtos preservando o termo já digitado.
                   OutlinedButton.icon(
                     key: const Key('botao_voltar_busca_produto'),
                     onPressed: _voltarParaBuscaProdutos,
@@ -965,26 +952,6 @@ class _TelaBuscaProdutosState extends State<TelaBuscaProdutos> {
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: CoresAquisio.primariaClara,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: CoresAquisio.infoBorda),
-                    ),
-                    child: const Text(
-                      'Busca Aninhada · Nível 2',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: CoresAquisio.primaria,
                       ),
                     ),
                   ),

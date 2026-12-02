@@ -2,15 +2,15 @@
 
 import '../tema/cores.dart';
 
-/// Fundo quadriculado da tela de login com visual tech corporativo e sutil.
+/// Fundo quadriculado discreto usado nas telas do aplicativo.
 class FundoQuadriculado extends StatelessWidget {
   const FundoQuadriculado({super.key, required this.child});
 
   final Widget child;
 
-  /// Envolve o conteúdo filho no CustomPaint quadriculado isolado em RepaintBoundary.
   @override
   Widget build(BuildContext context) {
+    // Isola a pintura estática da grade para não redesenhar ao abrir o teclado ou animar campos.
     return RepaintBoundary(
       child: CustomPaint(
         painter: _GradePainter(),
@@ -22,17 +22,16 @@ class FundoQuadriculado extends StatelessWidget {
   }
 }
 
+/// Desenha o fundo, o brilho radial superior e as linhas da grade.
 class _GradePainter extends CustomPainter {
-  static const double _espaco = 34;
+  static const double _espaco = 34; // Espaçamento fixo entre as linhas da grade.
 
-  /// Desenha o fundo, o brilho radial superior e as linhas da grade.
   @override
   void paint(Canvas canvas, Size size) {
-    // Fundo limpo
     final paintFundo = Paint()..color = CoresAquisio.fundo;
     canvas.drawRect(Offset.zero & size, paintFundo);
 
-    // Brilho radial suave no topo (onde fica a logo)
+    // Brilho radial azul sutil no terço superior da tela.
     final glowPaint = Paint()
       ..shader = const RadialGradient(
         center: Alignment(0, -0.65),
@@ -44,7 +43,7 @@ class _GradePainter extends CustomPainter {
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, glowPaint);
 
-    // Linhas elegantes da grade
+    // Linhas verticais e horizontais da grade.
     final pincel = Paint()
       ..color = CoresAquisio.grade
       ..strokeWidth = 0.8;
