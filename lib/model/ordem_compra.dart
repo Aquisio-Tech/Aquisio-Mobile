@@ -2,9 +2,9 @@ import '../data/codigo_padrao.dart';
 import 'ordem_compra_item.dart';
 import 'sessao.dart';
 
-/// Capa da ordem de compra na tabela `ordem_compra`, consultada e autorizada pela gerência de compras.
+/// Dados principais da ordem de compra na tabela `ordem_compra`, consultada e autorizada pela gerência de compras.
 ///
-/// Mantém o nome do fornecedor e do comprador desnormalizados para consulta sem internet.
+/// Mantém o nome do fornecedor e do comprador salvos localmente para consulta sem internet.
 class OrdemCompra {
   final int id;
   final int numero;
@@ -48,13 +48,14 @@ class OrdemCompra {
   bool get podeAutorizar => status == 'aberto';
 
   /// Permite retirar a autorização somente enquanto a ordem está `autorizado`
-  /// (não enviada/concluída) e nenhum item foi lançado em nota fiscal (`parcial` ou `atendido`).
+  /// (não enviada ou concluída) e nenhum item foi lançado em nota fiscal (`parcial` ou `atendido`).
   bool get podeRetirarAutorizacao =>
       status == 'autorizado' &&
       !itens.any((i) => i.status == 'parcial' || i.status == 'atendido');
 
   /// Verifica se o usuário de [sessao] é o comprador responsável por esta ordem.
   bool pertenceAoComprador(Sessao sessao) {
+    // Prioriza comparação pelo ID numérico `compradorId`; recorre ao nome apenas se o ID faltar.
     if (compradorId != null) {
       return compradorId == sessao.usuarioId;
     }
@@ -84,6 +85,7 @@ class OrdemCompra {
     List<OrdemCompraItem>? itens,
   }) {
     final ordemId = int.parse(map['id'].toString());
+    // Extrai fornecedor e comprador tanto de objetos aninhados da API quanto de colunas diretas do SQLite.
     final rawFornecedor = map['fornecedor'];
     final rawComprador = map['comprador_responsavel'] ?? map['comprador'];
     final rawCompradorId =
@@ -92,7 +94,7 @@ class OrdemCompra {
         (rawComprador is Map<String, dynamic> ? rawComprador['id'] : null);
     final rawCondicao = map['condicao_pagamento'];
 
-    // Condição de pagamento pode vir na capa (objeto ou texto) como fallback para os itens.
+    // A condição de pagamento pode vir nos dados principais da ordem como padrão para os itens.
     final condicaoCapa = rawCondicao is Map<String, dynamic>
         ? rawCondicao['descricao']?.toString()
         : rawCondicao?.toString();

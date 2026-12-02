@@ -1,4 +1,4 @@
-/// Categoria do catálogo de produtos na tabela `categoria`, usada no filtro da busca aninhada.
+/// Categoria do catálogo de produtos na tabela `categoria`, usada no filtro da busca.
 class Categoria {
   final int id;
   final String nome;
@@ -26,6 +26,7 @@ class Categoria {
     return Categoria(
       id: int.parse(map['id'].toString()),
       nome: (map['nome'] ?? '').toString(),
+      // Assume ativa por padrão quando o campo `status` vier ausente no JSON recebido.
       status: map['status'] == null || map['status'] == 1 || map['status'] == true,
     );
   }

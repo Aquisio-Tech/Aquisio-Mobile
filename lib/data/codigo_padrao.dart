@@ -5,7 +5,7 @@
 class CodigoPadrao {
   CodigoPadrao._();
 
-  /// Formata código de documento sem hífen (ex.: `SOL20260001`, `OC20260001`).
+  /// Formata o código do documento sem hífen (ex.: `SOL20260001`, `OC20260001`).
   static String documento(
     String prefixo,
     int numero, {
@@ -13,6 +13,7 @@ class CodigoPadrao {
     DateTime? dataReferencia,
   }) {
     final prefix = prefixo.trim().replaceAll('-', '').toUpperCase();
+    // Valida o exercício entre 1900 e 2100 antes de recorrer ao ano da data de referência ou ao atual.
     final ano = (exercicio != null && exercicio >= 1900 && exercicio <= 2100)
         ? exercicio
         : (dataReferencia?.year ?? DateTime.now().year);

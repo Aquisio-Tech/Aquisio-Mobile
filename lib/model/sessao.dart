@@ -14,7 +14,7 @@ class Sessao {
   /// Permissões ativas do perfil (gravadas como JSON na coluna `permissoes`).
   final List<String> permissoes;
 
-  /// Contexto da empresa e estabelecimento ativos enviado nos cabeçalhos da API.
+  /// Contexto da empresa e do estabelecimento ativos enviado nos cabeçalhos da API.
   final int? empresaId;
   final int? departamentoId;
   final String? departamentoNome;
@@ -79,6 +79,7 @@ class Sessao {
         perfil == 'comprador') {
       return true;
     }
+    // Setores transversais (Compras e TI) também enxergam solicitações de outros departamentos.
     final codigo = departamentoCodigo?.trim().toLowerCase();
     final nomeDepto = departamentoNome?.trim().toLowerCase();
     return codigo == 'compras' ||
@@ -94,6 +95,7 @@ class Sessao {
       'nome': nome,
       'email': email,
       'perfil': perfil,
+      // Lista de permissões é salva como texto JSON para evitar criar tabela auxiliar.
       'permissoes': jsonEncode(permissoes),
       'empresa_id': empresaId,
       'departamento_id': departamentoId,
@@ -107,6 +109,7 @@ class Sessao {
 
   /// Reconstrói a sessão a partir do SQLite ou do JSON de autenticação da API.
   factory Sessao.fromMap(Map<String, dynamic> map) {
+    // A API pode aninhar os dados dentro de `usuario` e `departamento`; no SQLite vêm diretos na raiz.
     final rawUsuario = map['usuario'];
     final dadosUsuario = rawUsuario is Map<String, dynamic> ? rawUsuario : map;
     final rawDepto = dadosUsuario['departamento'];
@@ -119,6 +122,7 @@ class Sessao {
       nome: (dadosUsuario['nome'] ?? '').toString(),
       email: (dadosUsuario['email'] ?? '').toString(),
       perfil: (dadosUsuario['perfil'] ?? 'usuario').toString(),
+      // Aceita três chaves possíveis conforme a origem (SQLite, API v1 ou lista de permissões efetivas).
       permissoes: _lerPermissoes(
         map['permissoes'] ??
             map['permissions'] ??
@@ -144,13 +148,13 @@ class Sessao {
     );
   }
 
-  /// Converte inteiros opcionais vindos como `int` ou `String` do JSON/SQLite.
+  /// Converte inteiros opcionais vindos como `int` ou texto do JSON ou do SQLite.
   static int? _lerIntOpcional(Object? valor) {
     if (valor == null) return null;
     return int.tryParse(valor.toString());
   }
 
-  /// Converte permissões vindas como `List` da API ou JSON serializado do SQLite.
+  /// Converte permissões vindas como lista da API ou texto JSON salvo no SQLite.
   static List<String> _lerPermissoes(Object? raw) {
     if (raw is List) {
       return raw.map((item) => item.toString()).toList();

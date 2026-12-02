@@ -50,6 +50,7 @@ class SolicitacaoItem {
     return {
       'produto_id': produtoId,
       'quantidade': quantidade,
+      // Só envia `observacao` quando houver texto útil, evitando campo vazio no servidor.
       if (observacao != null && observacao!.trim().isNotEmpty)
         'observacao': observacao!.trim(),
     };
@@ -71,6 +72,7 @@ class SolicitacaoItem {
         0;
     Produto? produtoRelacionado;
 
+    // Restringe os status válidos do item para evitar confusão com valores numéricos do produto.
     final rawStatus = map['status'];
     final statusStr = rawStatus?.toString().trim().toLowerCase();
     const statusPermitidosItem = {
@@ -81,11 +83,12 @@ class SolicitacaoItem {
       'concluido',
       'cancelado',
     };
-    // A API pode enviar o status numérico do produto (1/0) no item; nesses casos, herda o status da capa.
+    // A API pode enviar o status numérico do produto (1/0) no item; nesses casos, herda o status da solicitação.
     final statusItem = (statusStr != null && statusPermitidosItem.contains(statusStr))
         ? statusStr
         : statusPadrao;
 
+    // Reconstrói o produto relacionado por objeto aninhado (API) ou colunas de `JOIN` (SQLite).
     if (rawProduto is Map<String, dynamic>) {
       produtoRelacionado = Produto.fromMap(rawProduto);
     } else if (map['produto_nome'] != null) {

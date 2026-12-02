@@ -3,6 +3,7 @@
 /// Permite abrir diretamente a solicitação ou a ordem de compra relacionada
 /// a partir do detalhe do aviso.
 class Notificacao {
+  // Expressões regulares usadas quando a API não envia `referencia_id` explícito.
   static final RegExp _padraoNumero = RegExp(r'#(\d+)');
   static final RegExp _padraoCodigoDoc = RegExp(
     r'(?:SOL|OC)(?:-\d{4}-|\d{4}|\s*)(\d+)',
@@ -70,12 +71,14 @@ class Notificacao {
   /// Reconstrói a notificação a partir do SQLite ou do JSON retornado pela API.
   factory Notificacao.fromMap(Map<String, dynamic> map) {
     final cat = (map['categoria'] ?? 'sistema').toString();
+    // Deduz o tipo de navegação pela categoria quando `referencia_tipo` não vier explícito.
     final refExplicita = map['referencia_tipo']?.toString();
     final refTipo = refExplicita ??
         (cat == 'solicitacao'
             ? 'solicitacao'
             : (cat == 'ordem' ? 'ordem_compra' : null));
 
+    // Aceita campos em português (SQLite e API local) ou inglês (`read`, `title`, `body`, `user_id`).
     final rawLida = map['lida'] ?? map['read'];
 
     return Notificacao(

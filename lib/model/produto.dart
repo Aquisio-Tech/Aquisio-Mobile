@@ -10,7 +10,7 @@ class Produto {
   final String? descricao;
   final int categoriaId;
 
-  /// Sigla desnormalizada da unidade principal (ex.: `UN`, `CX`, `KG`).
+  /// Sigla salva localmente da unidade principal (ex.: `UN`, `CX`, `KG`).
   final String? unidadeSigla;
 
   /// Apenas produtos ativos (`true`) ficam disponíveis para novos pedidos.
@@ -45,6 +45,7 @@ class Produto {
 
   /// Reconstrói o produto a partir do SQLite ou do JSON retornado pela API.
   factory Produto.fromMap(Map<String, dynamic> map) {
+    // Aceita objeto `categoria` aninhado (API) ou `categoria_nome` direto (`JOIN` no SQLite).
     Categoria? categoriaRelacionada;
     final rawCategoria = map['categoria'];
     if (rawCategoria is Map<String, dynamic>) {
@@ -78,7 +79,7 @@ class Produto {
   static String? _extrairSiglaUnidadePrincipal(Object? rawUnidades) {
     if (rawUnidades is! List || rawUnidades.isEmpty) return null;
 
-    // Prioriza unidade marcada como principal; se nenhuma estiver, usa a primeira da lista.
+    // Prioriza a unidade marcada como principal; se nenhuma estiver, usa a primeira da lista.
     Map<String, dynamic>? escolhida;
     for (final item in rawUnidades) {
       if (item is Map<String, dynamic>) {
@@ -90,7 +91,7 @@ class Produto {
       }
     }
 
-    // API pode aninhar a sigla em `unidade_medida` (snake_case) ou `unidadeMedida` (camelCase).
+    // A API pode enviar a sigla em `unidade_medida` (snake_case) ou `unidadeMedida` (camelCase).
     final unidadeMedida =
         escolhida?['unidade_medida'] ?? escolhida?['unidadeMedida'];
     if (unidadeMedida is Map<String, dynamic>) {

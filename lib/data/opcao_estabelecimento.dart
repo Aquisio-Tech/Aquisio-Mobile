@@ -6,13 +6,13 @@ class OpcaoEstabelecimento {
   /// Código interno da unidade (ex.: `001`).
   final String codigo;
 
-  /// Razão/nome fantasia da unidade.
+  /// Razão social ou nome fantasia da unidade.
   final String nome;
 
   /// CNPJ formatado para exibição.
   final String cnpj;
 
-  /// Cidade e UF formatadas ou rótulo padrão (`Unidade Matriz` / `Filial`).
+  /// Cidade e UF formatadas ou rótulo padrão (`Unidade Matriz` / `Unidade Filial`).
   final String cidadeUf;
 
   /// Indica se esta unidade é a matriz da empresa.
@@ -38,6 +38,7 @@ class OpcaoEstabelecimento {
     final matriz = map['matriz'] == true || map['matriz'] == 1;
     final cnpjFormatado = _formatarCnpj((map['cnpj'] ?? '').toString());
 
+    // Cidade e UF podem vir aninhadas em `endereco` ou diretamente na raiz do JSON.
     final rawEndereco = map['endereco'];
     final endereco = rawEndereco is Map<String, dynamic> ? rawEndereco : null;
     final cidade = (endereco?['cidade'] ?? map['cidade'] ?? '')
@@ -68,7 +69,7 @@ class OpcaoEstabelecimento {
     );
   }
 
-  /// Formata o CNPJ com pontuação padrão ou usa fallback quando inválido.
+  /// Formata o CNPJ com pontuação padrão ou usa valor padrão quando inválido.
   static String _formatarCnpj(String valor) {
     final digitos = valor.replaceAll(RegExp(r'\D'), '');
     if (digitos.length != 14) {

@@ -45,25 +45,26 @@ class TokenStorage {
     _sessao = sessao;
     _persistirEmDisco = manterConectado;
 
-    if (!manterConectado || Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!manterConectado || Platform.environment.containsKey('FLUTTER_TEST')) { // Não grava arquivo em testes ou sem "Lembrar-me".
       return;
     }
 
     try {
       final arquivo = await _arquivoSessao();
       await arquivo.writeAsString(
-        jsonEncode({
+        jsonEncode({ // Grava token e sessão imediatamente no disco para sobreviver a fechamento abrupto.
           'token': token,
           'sessao': sessao.toMap(),
         }),
         flush: true,
       );
     } catch (_) {
-      // Falha silenciosa caso o diretório do SO restrinja escrita.
+      // Ignora erro caso o sistema restrinja a gravação de arquivos.
     }
   }
 
   /// Atualiza os dados da sessão ativa (ex.: troca de estabelecimento ou sincronização).
+  // Mantém o arquivo em disco atualizado quando "Lembrar-me" está ativo.
   Future<void> atualizarSessao(Sessao novaSessao) async {
     _sessao = novaSessao;
     if (_persistirEmDisco) {
@@ -76,6 +77,7 @@ class TokenStorage {
   }
 
   /// Restaura a sessão salva em disco caso exista token Bearer válido.
+  // Exige token não vazio além da sessão para evitar restaurar login sem credencial válida.
   Future<Sessao?> restaurarSessaoSalva() async {
     if (_sessao != null && _token != null && _token!.trim().isNotEmpty) {
       return _sessao;
@@ -100,13 +102,14 @@ class TokenStorage {
         }
       }
     } catch (_) {
-      // Ignora arquivo corrompido ou ilegível.
+      // Ignora arquivo corrompido ou ilegível e força um novo login.
     }
     return null;
   }
 
   /// Apaga o token e os dados da sessão da memória e remove o arquivo salvo
   /// no aparelho (chamado ao sair da conta ou quando a sessão expira).
+  // Limpa memória, arquivo principal e possível arquivo temporário legado.
   Future<void> limpar() async {
     _token = null;
     _sessao = null;
@@ -127,6 +130,7 @@ class TokenStorage {
   }
 
   /// Retorna o caminho do arquivo JSON onde a sessão lembrada é gravada no aparelho.
+  // Usa diretório temporário do sistema caso `getDatabasesPath()` falhe.
   Future<File> _arquivoSessao() async {
     try {
       final dir = await getDatabasesPath();

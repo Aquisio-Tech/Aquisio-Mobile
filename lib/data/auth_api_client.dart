@@ -84,8 +84,8 @@ class AuthApiClient {
   AuthApiClient({
     List<String>? candidateBaseUrls,
     this._transport,
-    this.timeout = const Duration(seconds: 150),
-    this.connectionTimeout = const Duration(seconds: 4),
+    this.timeout = const Duration(seconds: 150), // Tempo longo para suportar sincronização inicial de catálogos grandes
+    this.connectionTimeout = const Duration(seconds: 4), // Tempo curto de conexão para detectar falta de rede rapidamente
   }) : _candidateBaseUrls = candidateBaseUrls ?? ApiConfig.urlsCandidatas;
 
   /// Lista de URLs base candidatas tentadas em sequência nas requisições.
@@ -112,7 +112,7 @@ class AuthApiClient {
   /// Endereço base atualmente ativo (ou a primeira URL candidata se ainda não conectou).
   String get activeBaseUrl => _activeBaseUrl ?? _candidateBaseUrls.first;
 
-  // Reaproveita uma única instância do HttpClient para manter keep-alive entre chamadas.
+  // Reaproveita uma única instância do HttpClient para manter conexões abertas entre chamadas.
   HttpClient _obterHttpClient() {
     return _httpClient ??= HttpClient()
       ..connectionTimeout = connectionTimeout
@@ -216,8 +216,8 @@ class AuthApiClient {
     return response.body;
   }
 
-  /// Executa a requisição HTTP tentando as URLs candidatas, montando cabeçalhos Bearer e contexto.
-  Future<ApiResponse> _request(
+  /// Executa a requisição HTTP com cabeçalhos de autenticação, contexto e tentativa nas URLs alternativas.
+    Future<ApiResponse> _request(
     String method,
     String path, {
     Map<String, dynamic>? body,
@@ -237,11 +237,11 @@ class AuthApiClient {
     final headers = <String, String>{
       'Accept': 'application/json',
       'Content-Type': 'application/json',
-      // Sinaliza ao backend Laravel para emitir token Bearer em vez de sessão via cookie.
+      // Pede ao backend Laravel token Bearer em vez de sessão via cookie.
       'X-Aquisio-Auth': 'token',
       if (effectiveToken != null && effectiveToken.isNotEmpty)
-        'Authorization': 'Bearer $effectiveToken',
-      // Contexto multiempresa/unidade lido pelo middleware EmpresaContext do web.
+          'Authorization': 'Bearer $effectiveToken',
+      // Contexto multiempresa e de unidade exigido pelo middleware EmpresaContext no servidor.
       if (effectiveEmpresaId != null)
         'X-Empresa-Id': effectiveEmpresaId.toString(),
       if (effectiveEstabId != null)
@@ -276,7 +276,7 @@ class AuthApiClient {
                 uri,
                 headers,
                 body,
-                // Em fallback com múltiplas URLs, limita o primeiro handshake a 3s.
+                // Ao tentar várias URLs alternativas, limita a primeira tentativa de conexão a 3s.
                 connectionTimeoutOverride:
                     connectionTimeoutOverride ??
                     ((_activeBaseUrl == null && urls.length > 1)
@@ -289,7 +289,7 @@ class AuthApiClient {
         _validarStatus(response, cleanPath);
         return response;
       } on AuthApiException {
-        // Erros HTTP do servidor (4xx/5xx) não devem disparar tentativa em outra URL.
+        // Erros HTTP do servidor (4xx/5xx) não devem disparar nova tentativa em outra URL.
         rethrow;
       } on SocketException catch (e) {
         ultimoErroRede = e;
@@ -303,7 +303,7 @@ class AuthApiClient {
       }
     }
 
-    // Diferencia lentidão do servidor (timeout) de queda de rede/DNS (semConexao).
+    // Diferencia lentidão do servidor (timeout) de queda de rede ou falha de DNS (semConexao).
     final mensagemErro = urlComTimeout != null
         ? 'O servidor ($urlComTimeout) demorou para responder. Verifique se a API está sobrecarregada e tente novamente.'
         : 'Não foi possível conectar ao servidor (${urls.first}). Verifique sua conexão ou se a API está em execução.';
@@ -355,7 +355,7 @@ class AuthApiClient {
           decoded = jsonVal;
         }
       } catch (_) {
-        // Caso o servidor devolva HTML/texto puro (ex.: erro 502), preserva como mensagem.
+        // Caso o servidor devolva HTML ou texto puro (ex.: erro 502), preserva como mensagem.
         decoded = {'message': rawText};
       }
     }
@@ -366,12 +366,11 @@ class AuthApiClient {
   /// Converte códigos HTTP >= 300 em [AuthApiException] com mensagens em português por status.
   void _validarStatus(ApiResponse response, String cleanPath) {
     final status = response.statusCode;
-    // 2xx indica sucesso: segue o fluxo normal sem exceção.
     if (status >= 200 && status < 300) {
       return;
     }
 
-    // Extrai erros de validação por campo devolvidos pelo Laravel (`errors: {campo: [...]}`).
+    // Extrai erros de validação por campo devolvidos pelo Laravel (HTTP 422: `errors: {campo: [...]}`).
     final body = response.body;
     final errors = <String, List<String>>{};
     final rawErrors = body['errors'];
@@ -385,6 +384,7 @@ class AuthApiClient {
       });
     }
 
+    // Usa a mensagem principal da resposta ou, se ausente, o primeiro erro de validação.
     String? mensagem = body['message']?.toString() ?? body['motivo']?.toString();
     if ((mensagem == null || mensagem.isEmpty) && errors.isNotEmpty) {
       mensagem = errors.values.first.first;
@@ -403,14 +403,16 @@ class AuthApiClient {
       } else {
         mensagemFinal = mensagem!;
       }
-      // 401 fora do login indica token expirado/revogado; redireciona preservando fila offline.
+      // HTTP 401 fora do login indica token expirado ou revogado; redireciona preservando a fila offline.
       if (!ehRotaLogin) {
         aoExpirarSessao?.call(mensagemFinal);
       }
     } else if (status == 423) {
+      // HTTP 423 indica bloqueio temporário por excesso de tentativas inválidas.
       mensagemFinal = mensagem ??
           'Acesso temporariamente bloqueado por excesso de tentativas. Tente novamente mais tarde.';
     } else if (status == 429) {
+      // HTTP 429 indica limite de requisições atingido no servidor.
       mensagemFinal = mensagem ??
           'Muitas tentativas seguidas. Aguarde um minuto antes de tentar novamente.';
     } else {

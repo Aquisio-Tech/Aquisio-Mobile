@@ -16,7 +16,7 @@ class FilaSincronizacao {
   /// Identificador do registro afetado (`id_local` em solicitações ou `id` em notificações).
   final int registroId;
 
-  /// Payload JSON que será enviado à API na sincronização.
+  /// Dados em JSON que serão enviados à API na sincronização.
   final Map<String, dynamic> dados;
   final int tentativas;
   final String? ultimoErro;
@@ -40,6 +40,7 @@ class FilaSincronizacao {
       'operacao': operacao,
       'entidade': entidade,
       'registro_id': registroId,
+      // Serializa os dados da operação como JSON na coluna `dados`.
       'dados': jsonEncode(dados),
       'tentativas': tentativas,
       'ultimo_erro': ultimoErro,
@@ -49,6 +50,7 @@ class FilaSincronizacao {
 
   /// Reconstrói o registro da fila a partir da tabela `fila_sincronizacao` no SQLite.
   factory FilaSincronizacao.fromMap(Map<String, dynamic> map) {
+    // Aceita `dados` já decodificados em memória ou texto JSON salvo no SQLite.
     Map<String, dynamic> payload = const {};
     final rawDados = map['dados'];
     if (rawDados is Map<String, dynamic>) {

@@ -8,7 +8,7 @@ class OrdemCompraItem {
   final double quantidade;
   final double precoUnitario;
 
-  /// Descrição desnormalizada da condição de pagamento.
+  /// Descrição salva localmente da condição de pagamento.
   final String? condicaoPagamento;
 
   /// Prazo de entrega em dias.
@@ -32,6 +32,7 @@ class OrdemCompraItem {
     double? subtotal,
     this.status = 'pendente',
     this.produto,
+    // Calcula o subtotal automaticamente quando não vier pronto do banco ou da API.
   }) : subtotal = subtotal ?? (quantidade * precoUnitario);
 
   /// Converte para o formato da tabela `ordem_compra_item` no SQLite.
@@ -59,6 +60,7 @@ class OrdemCompraItem {
     final preco = double.parse(map['preco_unitario'].toString());
     final prodId = int.parse(map['produto_id'].toString());
 
+    // Monta o `Produto` relacionado a partir de objeto aninhado da API ou colunas de `JOIN` do SQLite.
     Produto? produtoRelacionado;
     if (map['produto'] is Map<String, dynamic>) {
       produtoRelacionado = Produto.fromMap(map['produto'] as Map<String, dynamic>);
@@ -72,6 +74,7 @@ class OrdemCompraItem {
       );
     }
 
+    // Prioriza a condição do item, depois a confirmada pela API e por fim o padrão dos dados principais da ordem.
     final rawCondicao = map['condicao_pagamento_confirmada'];
     final condicao = map['condicao_pagamento']?.toString() ??
         (rawCondicao is Map<String, dynamic>

@@ -1,29 +1,31 @@
 import '../model/categoria.dart';
 import '../model/produto.dart';
 
-/// Catálogo de categorias e produtos sincronizado com a API e mantido em
-/// memória para a busca de produtos (com fallback offline pelo SQLite).
+/// Catálogo de categorias e produtos mantido em memória para busca rápida
+/// (sincronizado da API e restaurado do SQLite quando sem conexão).
 class CatalogoProdutosPadrao {
   const CatalogoProdutosPadrao._();
 
-  /// Cache em RAM das categorias sincronizadas da API/SQLite.
+  /// Cache em memória das categorias sincronizadas da API ou do SQLite.
   static List<Categoria>? _categoriasSincronizadas;
 
-  /// Cache em RAM dos produtos sincronizados da API/SQLite.
+  /// Cache em memória dos produtos sincronizados da API ou do SQLite.
   static List<Produto>? _produtosSincronizados;
 
-  /// Cache em RAM dos IDs dos até 5 produtos recentes do departamento.
+  /// Cache em memória dos IDs dos até 5 produtos recentes do departamento.
   static List<int>? _idsRecentesSincronizados;
 
-  /// Categorias sincronizadas com a API (vazio enquanto nada foi sincronizado).
+  /// Categorias atualmente carregadas (vazio enquanto nada foi sincronizado).
   static List<Categoria> get categoriasAtuais =>
       _categoriasSincronizadas ?? const <Categoria>[];
 
-  /// Produtos sincronizados com a API (vazio enquanto nada foi sincronizado).
+  /// Produtos atualmente carregados (vazio enquanto nada foi sincronizado).
   static List<Produto> get produtosAtuais =>
       _produtosSincronizados ?? const <Produto>[];
 
   /// IDs dos 5 produtos mais recentemente solicitados pelo departamento ativo.
+  ///
+  /// Quando a lista de recentes ainda não foi recebida, usa até 5 produtos ativos.
   static List<int> get idsRecentesAtuais =>
       (_idsRecentesSincronizados ??
               (_produtosSincronizados
@@ -34,7 +36,7 @@ class CatalogoProdutosPadrao {
           .take(5)
           .toList();
 
-  /// Atualiza o cache local com os registros vindos da API.
+  /// Atualiza o cache em memória com listas imutáveis vindas da API ou do SQLite.
   static void atualizarCache({
     List<Produto>? produtos,
     List<Categoria>? categorias,
@@ -51,7 +53,7 @@ class CatalogoProdutosPadrao {
     }
   }
 
-  /// Restaura o catálogo para o estado inicial.
+  /// Limpa o cache em memória do catálogo.
   static void limparCache() {
     _produtosSincronizados = null;
     _categoriasSincronizadas = null;

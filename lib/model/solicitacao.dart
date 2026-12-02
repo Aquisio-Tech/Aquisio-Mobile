@@ -2,7 +2,7 @@ import '../data/codigo_padrao.dart';
 import 'sessao.dart';
 import 'solicitacao_item.dart';
 
-/// Capa da solicitação de produtos na tabela `solicitacao`.
+/// Dados principais da solicitação de produtos na tabela `solicitacao`.
 ///
 /// Permite registro sem conexão usando `idLocal` e `situacaoEnvio`, recebendo
 /// `idServidor` e `numero` definitivos quando confirmada pela API.
@@ -65,7 +65,7 @@ class Solicitacao {
 
   /// Verifica se a solicitação pertence ao usuário autenticado em [sessao].
   bool pertenceAoSolicitante(Sessao sessao) {
-    if (solicitanteId != null) {
+    if (solicitanteId != null) { // Prioriza comparação por ID e usa o nome apenas em registros antigos sem ID.
       return solicitanteId == sessao.usuarioId;
     }
     final nomeSol = solicitanteNome.trim().toLowerCase();
@@ -101,7 +101,7 @@ class Solicitacao {
     };
   }
 
-  /// Monta o payload JSON com capa e itens para envio à API.
+  /// Monta os dados principais e os itens em JSON para envio à API.
   Map<String, dynamic> toApiMap({int? usuarioSolicitanteId}) {
     return {
       'departamento_solicitante_id': departamentoId,
@@ -117,6 +117,7 @@ class Solicitacao {
     List<SolicitacaoItem>? itens,
   }) {
     final statusCapa = (map['status'] ?? 'aberto').toString();
+    // Aceita objetos aninhados da API (`usuario_solicitante`, `departamento_solicitante`) e colunas diretas do SQLite.
     final rawSolicitante = map['usuario_solicitante'];
     final rawGerente = map['gerente_responsavel'];
     final rawDepartamento = map['departamento_solicitante'] ?? map['departamento'];
@@ -126,7 +127,7 @@ class Solicitacao {
     final rawDataAbertura =
         map['data_abertura'] ?? map['criado_em'] ?? map['created_at'];
 
-    // Ao reconstruir da API, itens herdam o status da capa quando não possuem status próprio.
+    // Ao reconstruir da API, itens sem status próprio herdam o status dos dados principais da solicitação.
     List<SolicitacaoItem> itensCarregados = itens ?? const [];
     if (itens == null && map['itens'] is List) {
       final listaRaw = map['itens'] as List;
@@ -141,7 +142,7 @@ class Solicitacao {
       ];
     }
 
-    // Diferencia payload da API (possui `id` sem `id_local`) de registro do SQLite.
+    // Diferencia o JSON recebido da API (possui `id` sem `id_local`) do registro local do SQLite.
     final veioDaApi = map['id_local'] == null && map['id'] != null;
     final idServidorExtraido = map['id_servidor'] ?? (veioDaApi ? map['id'] : null);
     final rawSolicitanteId =
