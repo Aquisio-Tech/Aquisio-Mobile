@@ -1,15 +1,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- [Permissão/Rede] Acesso à API Laravel HTTPS do AQUISIO. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- [Permissão/Notificação] Exibição de alertas na barra de status no Android 13+ (API 33+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- [Segurança/HTTPS] usesCleartextTraffic="false" bloqueia tráfego HTTP sem criptografia em produção. -->
     <application
         android:label="AQUISIO"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false">
+        <!-- [Firebase/FCM] Canal padrão usado quando o payload push omite android_channel_id. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="aquisio_notificacoes_channel" />
+        <!-- [Firebase/FCM] Serviço Kotlin que intercepta tokens e mensagens push em background/foreground. -->
         <service
             android:name=".AquisioFirebaseMessagingService"
             android:exported="false">
@@ -17,6 +22,7 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- [Android/DeepLink] launchMode="singleTop" entrega o toque na notificação via onNewIntent sem duplicar a tela. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

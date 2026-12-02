@@ -212,14 +212,14 @@ class NotificacaoSistemaService {
     _topicoFcm = topicoPadrao;
     _topicosInscritos.add(topicoPadrao);
 
-    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) { // Evita acionar canal nativo durante testes.
       return;
     }
 
     _configurarEscutaFcmNativo();
 
     try {
-      final resp = await _canal.invokeMapMethod<String, dynamic>(
+      final resp = await _canal.invokeMapMethod<String, dynamic>( // Chama o código nativo Android (MainActivity.kt) para iniciar o FCM.
         'inicializarFirebase',
         <String, dynamic>{
           'projectId': firebaseProjectId,
@@ -252,17 +252,17 @@ class NotificacaoSistemaService {
       empresaId: empresaId,
     );
 
-    if (_topicoUsuario != null && _topicoUsuario != topicoIndividual) {
+    if (_topicoUsuario != null && _topicoUsuario != topicoIndividual) { // Cancela inscrição do usuário anterior ao trocar de conta.
       await cancelarInscricaoTopico(_topicoUsuario!);
     }
-    if (_topicoEmpresa != null && _topicoEmpresa != topicoEmpresaAtual) {
+    if (_topicoEmpresa != null && _topicoEmpresa != topicoEmpresaAtual) { // Limpa o tópico da empresa antiga.
       await cancelarInscricaoTopico(_topicoEmpresa!);
     }
 
-    _topicoFcm = topicoPadrao;
+    _topicoFcm = topicoPadrao; // Mantém sempre o tópico global `aquisio-default`.
     _topicoEmpresa = topicoEmpresaAtual;
     _topicoUsuario = topicoIndividual;
-    _topicosInscritos
+    _topicosInscritos // Remove tópicos antigos de outras contas ou empresas antes de inscrever os atuais.
       ..removeWhere(
         (t) =>
             (t.startsWith('aquisio_fcm_usuario_') ||
@@ -278,21 +278,21 @@ class NotificacaoSistemaService {
       if (topicoEmpresaAtual != null) {
         _topicosInscritos.add(topicoEmpresaAtual);
       }
-    } else {
+    } else { // Remove assinaturas operacionais mantendo apenas o tópico global de manutenção.
       _topicosInscritos.remove(topicoIndividual);
       if (topicoEmpresaAtual != null) {
         _topicosInscritos.remove(topicoEmpresaAtual);
       }
     }
 
-    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) { // Evita acionar canal nativo fora do aplicativo real.
       return;
     }
 
     _configurarEscutaFcmNativo();
 
     try {
-      final resp = await _canal.invokeMapMethod<String, dynamic>(
+      final resp = await _canal.invokeMapMethod<String, dynamic>( // Inicia o SDK nativo com as configurações do google-services.json.
         'inicializarFirebase',
         <String, dynamic>{
           'projectId': firebaseProjectId,
@@ -397,7 +397,7 @@ class NotificacaoSistemaService {
     if (_listenerNativoConfigurado) return;
     _listenerNativoConfigurado = true;
 
-    _canal.setMethodCallHandler((call) async {
+    _canal.setMethodCallHandler((call) async { // Recebe eventos enviados pelo código Android nativo (MainActivity / Service).
       // 1. Firebase gerou ou renovou o token FCM do aparelho.
       if (call.method == 'onNovoTokenFcm') {
         final args = call.arguments;
@@ -405,19 +405,19 @@ class NotificacaoSistemaService {
           _tokenFcm = args['tokenFcm'].toString();
         }
       // 2. Push recebido com o app em primeiro plano: registra no histórico e atualiza o sino.
-      } else if (call.method == 'onMensagemFcmRecebida') {
+      } else if (call.method == 'onMensagemFcmRecebida') { // Converte a mensagem push em item na Central de Notificações.
         final args = call.arguments;
         if (args is Map) {
           final id =
               int.tryParse(args['id']?.toString() ?? '') ??
-              (DateTime.now().millisecondsSinceEpoch % 90000) + 50000;
+              (DateTime.now().millisecondsSinceEpoch % 90000) + 50000; // Faixa 50000+ para não colidir com IDs do servidor.
           final titulo = (args['titulo'] ?? 'Manutenção Programada — AQUISIO')
               .toString();
           final mensagem = (args['mensagem'] ?? '').toString();
           final categoria = (args['categoria'] ?? 'manutencao').toString();
           final topico = (args['topico'] ?? topicoPadrao).toString();
 
-          final ehManutencao =
+          final ehManutencao = // Classifica como aviso global de manutenção se veio de aquisio-default.
               topico == topicoPadrao ||
               categoria.toLowerCase() == 'manutencao' ||
               categoria.toLowerCase() == 'agendamento';
@@ -466,7 +466,7 @@ class NotificacaoSistemaService {
     final titulo = (args['titulo'] ?? 'AQUISIO Mobile').toString();
     final mensagem = (args['mensagem'] ?? '').toString();
     final tipo = args['tipo']?.toString();
-    // Quando o payload não informa categoria explícita, deduz pelo título da notificação.
+    // Quando os dados recebidos não informam categoria explícita, deduz pelo título da notificação.
     final categoria =
         (args['categoria'] ??
                 (titulo.toLowerCase().contains('ordem')
@@ -545,7 +545,7 @@ class NotificacaoSistemaService {
     _notificacoesAtivas = ativas;
     await _salvarPreferencias();
 
-    final topicosPessoais = <String>{
+    final topicosPessoais = <String>{ // Coleta apenas tópicos individuais (empresa e usuário), preservando aquisio-default.
       if (_topicoUsuario != null && _topicoUsuario!.isNotEmpty)
         _topicoUsuario!,
       if (_topicoEmpresa != null && _topicoEmpresa!.isNotEmpty)
@@ -578,7 +578,7 @@ class NotificacaoSistemaService {
   }
 
   /// Registra o estado inicial das solicitações/ordens já conhecidas sem disparar alerta duplicado.
-  void registrarEstadoBase({
+  void registrarEstadoBase({ // Usado na abertura ou em testes para não notificar registros antigos como novos.
     required List<Solicitacao> solicitacoes,
     required List<OrdemCompra> ordensCompra,
     required List<Notificacao> notificacoes,
@@ -599,7 +599,7 @@ class NotificacaoSistemaService {
 
   /// Verifica se uma notificação é um aviso global de agendamento de manutenção /
   /// inativação temporária do sistema (tópico `aquisio-default`).
-  static bool ehNotificacaoManutencao(Notificacao n) {
+  static bool ehNotificacaoManutencao(Notificacao n) { // Detecta aviso de manutenção pela categoria ou por palavras-chave no texto.
     final cat = n.categoria.toLowerCase();
     if (cat == 'manutencao' || cat == 'agendamento' || cat == 'inativacao') {
       return true;
@@ -630,7 +630,7 @@ class NotificacaoSistemaService {
     List<Solicitacao> solicitacoes = const [],
     List<OrdemCompra> ordensCompra = const [],
   }) {
-    // Avisos globais de manutenção (tópico aquisio-default) são exibidos para todos os perfis.
+    // Avisos de indisponibilidade programada ignoram bloqueios de frequência.
     if (ehNotificacaoManutencao(n)) {
       return true;
     }
@@ -644,10 +644,10 @@ class NotificacaoSistemaService {
     final ref = n.referenciaTipo?.toLowerCase();
     final ehOrdem = cat == 'ordem' || ref == 'ordem_compra';
     if (ehOrdem) {
-      return sessao.visualizaOrdensCompra;
+      return sessao.visualizaOrdensCompra; // Solicitante comum não recebe avisos de Ordem de Compra.
     }
 
-    // Funcionalidades exclusivas do sistema web (cotações, notas fiscais etc.) não existem no app.
+    // Funcionalidades exclusivas do sistema web (cotações, notas fiscais etc.) não aparecem no app.
     final ehSolicitacao = cat == 'solicitacao' || ref == 'solicitacao';
     return ehSolicitacao;
   }
@@ -670,7 +670,7 @@ class NotificacaoSistemaService {
         >[];
     final avisosManutencao = <({int id, String titulo, String corpo})>[];
 
-    // 1. Mudanças diretas de status em Solicitações (somente para o solicitante)
+    // 1. Mudanças diretas de status em Solicitações (somente para o solicitante).
     for (final s in solicitacoes) {
       final chave = s.idServidor ?? s.idLocal;
       if (chave == null) continue;
@@ -685,7 +685,7 @@ class NotificacaoSistemaService {
           statusAnterior != null &&
           statusAnterior != novoStatus) {
         mensagensPendentes.add((
-          id: 10000 + chave,
+          id: 10000 + chave, // Faixa 10000+ reservada para mudanças locais de Solicitação.
           titulo:
               'Solicitação ${s.codigoFormatado ?? CodigoPadrao.documento('SOL', chave, exercicio: s.exercicio, dataReferencia: s.dataAbertura)} atualizada',
           corpo:
@@ -696,7 +696,7 @@ class NotificacaoSistemaService {
       }
     }
 
-    // 2. Mudanças diretas de status em Ordens de Compra (somente para o comprador responsável)
+    // 2. Mudanças diretas de status em Ordens de Compra (somente para o comprador responsável).
     if (incluiOrdens) {
       for (final oc in ordensCompra) {
         final novoStatus = oc.status.toLowerCase();
@@ -709,7 +709,7 @@ class NotificacaoSistemaService {
             statusAnterior != null &&
             statusAnterior != novoStatus) {
           mensagensPendentes.add((
-            id: 20000 + oc.id,
+            id: 20000 + oc.id, // Faixa 20000+ reservada para mudanças locais de Ordem de Compra.
             titulo: 'Ordem de Compra ${oc.codigoFormatado} atualizada',
             corpo:
                 'Status alterado de ${_rotuloStatus(statusAnterior)} para ${_rotuloStatus(novoStatus)}.',
@@ -720,7 +720,7 @@ class NotificacaoSistemaService {
       }
     }
 
-    // 3. Novas notificações não lidas vindas da API/FCM destinadas a este usuário
+    // 3. Novas notificações não lidas vindas da API ou do FCM destinadas a este usuário.
     final tinhaBaseNotif = _idsNotificacoesApiExibidas.isNotEmpty;
     for (final n in notificacoes) {
       final jaVista = _idsNotificacoesApiExibidas.contains(n.id);
@@ -735,7 +735,7 @@ class NotificacaoSistemaService {
         continue;
       }
 
-      if (!jaVista && !n.lida && ehNotificacaoManutencao(n)) {
+      if (!jaVista && !n.lida && ehNotificacaoManutencao(n)) { // Manutenção dispara alerta imediato.
         avisosManutencao.add((
           id: 50000 + n.id,
           titulo: n.assunto,
@@ -744,9 +744,9 @@ class NotificacaoSistemaService {
         continue;
       }
 
-      if (!pushServidorAtivo && tinhaBaseNotif && !jaVista && !n.lida) {
+      if (!pushServidorAtivo && tinhaBaseNotif && !jaVista && !n.lida) { // Só gera alerta local quando o push do servidor estiver desativado.
         mensagensPendentes.add((
-          id: 30000 + n.id,
+          id: 30000 + n.id, // Faixa 30000+ reservada para notificações sincronizadas da API.
           titulo: n.assunto,
           corpo: n.mensagem,
           refTipo: n.referenciaTipo,
@@ -771,18 +771,18 @@ class NotificacaoSistemaService {
     }
 
     if (mensagensPendentes.isEmpty) return totalDisparos;
-    if (!_notificacoesAtivas ||
+    if (!_notificacoesAtivas || // Respeita o interruptor geral ou a frequência "Desativada".
         _frequenciaStatus == FrequenciaNotificacaoStatus.desativada) {
       return totalDisparos;
     }
 
-    if (!_podeDispararStatus(instante)) {
+    if (!_podeDispararStatus(instante)) { // Aguarda o intervalo configurado (1h, 12h ou 24h).
       return totalDisparos;
     }
 
     _ultimoDisparoStatus = instante;
 
-    if (mensagensPendentes.length == 1) {
+    if (mensagensPendentes.length == 1) { // Quando há só 1 atualização, dispara com título, corpo e atalho direto.
       final unica = mensagensPendentes.first;
       await exibirNotificacaoNoCelular(
         id: unica.id,
@@ -799,7 +799,7 @@ class NotificacaoSistemaService {
 
     // Se a frequência for agrupada (1h, 2x/dia, 1x/dia) e houver várias mudanças,
     // consolida ou envia cada uma se for imediata.
-    if (_frequenciaStatus == FrequenciaNotificacaoStatus.imediata) {
+    if (_frequenciaStatus == FrequenciaNotificacaoStatus.imediata) { // Dispara alertas individuais em sequência.
       for (final msg in mensagensPendentes) {
         await exibirNotificacaoNoCelular(
           id: msg.id,
@@ -813,7 +813,7 @@ class NotificacaoSistemaService {
         );
       }
       return totalDisparos + mensagensPendentes.length;
-    } else {
+    } else { // Consolida múltiplas mudanças em um único aviso (ID 19999) para reduzir ruído.
       await exibirNotificacaoNoCelular(
         id: 19999,
         titulo:
@@ -852,22 +852,22 @@ class NotificacaoSistemaService {
       return false;
     }
 
-    final qtdSolPendentes = podeSol
+    final qtdSolPendentes = podeSol // Conta apenas solicitações sincronizadas aguardando aprovação.
         ? solicitacoes
               .where((s) => s.status == 'aberto' && !s.pendenteSincronizacao)
               .length
         : 0;
-    final qtdOcPendentes = podeOc
+    final qtdOcPendentes = podeOc // Conta ordens de compra abertas aptas para aprovação.
         ? ordensCompra.where((o) => o.podeAutorizar).length
         : 0;
 
-    if (qtdSolPendentes == 0 && qtdOcPendentes == 0 && !forcarEnvioImediato) {
+    if (qtdSolPendentes == 0 && qtdOcPendentes == 0 && !forcarEnvioImediato) { // Evita resumo vazio quando automático.
       return false;
     }
 
     var enviouAlguma = false;
 
-    if (podeSol &&
+    if (podeSol && // ID fixo 40501 para o resumo periódico de Solicitações.
         (qtdSolPendentes > 0 ||
             (forcarEnvioImediato && (!podeOc || qtdOcPendentes == 0)))) {
       await exibirNotificacaoNoCelular(
@@ -882,7 +882,7 @@ class NotificacaoSistemaService {
       enviouAlguma = true;
     }
 
-    if (podeOc && (qtdOcPendentes > 0 || (forcarEnvioImediato && !podeSol))) {
+    if (podeOc && (qtdOcPendentes > 0 || (forcarEnvioImediato && !podeSol))) { // ID fixo 40502 para o resumo de Ordens de Compra.
       await exibirNotificacaoNoCelular(
         id: 40502,
         titulo: 'Ordens de compra em aberto',
@@ -901,7 +901,7 @@ class NotificacaoSistemaService {
     return enviouAlguma;
   }
 
-  /// Dispara uma notificação diretamente na barra de status do celular via Firebase/Android NotificationManager.
+  /// Dispara uma notificação diretamente na barra de status do celular via MethodChannel e NotificationManager do Android.
   Future<void> exibirNotificacaoNoCelular({
     required int id,
     required String titulo,
@@ -922,12 +922,12 @@ class NotificacaoSistemaService {
     );
     _adicionarAoHistorico(registro);
 
-    if (Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) { // Mantém histórico em memória sem chamar canal Android nos testes.
       return;
     }
 
     try {
-      await _canal.invokeMethod<bool>('exibirNotificacao', <String, dynamic>{
+      await _canal.invokeMethod<bool>('exibirNotificacao', <String, dynamic>{ // Solicita ao código nativo Android (MainActivity.kt) a exibição da notificação.
         'id': id,
         'titulo': titulo,
         'mensagem': mensagem,
@@ -984,7 +984,7 @@ class NotificacaoSistemaService {
       final arq = _arquivoPreferencias();
       if (!await arq.exists()) return;
       final dados = jsonDecode(await arq.readAsString());
-      if (dados is Map<String, dynamic>) {
+      if (dados is Map<String, dynamic>) { // Aplica valores salvos mantendo os padrões caso alguma chave falte.
         if (dados['notificacoes_ativas'] is bool) {
           _notificacoesAtivas = dados['notificacoes_ativas'] as bool;
         }
@@ -1008,20 +1008,21 @@ class NotificacaoSistemaService {
           'notificacoes_ativas': _notificacoesAtivas,
           'frequencia_status': _frequenciaStatus.codigo,
           'frequencia_resumo_gerente': _frequenciaResumoGerente.codigo,
-          'topico_padrao': topicoPadrao,
+          'topico_padrao': topicoPadrao, // Registra explicitamente o tópico global padrão no JSON.
         }),
         flush: true,
       );
     } catch (_) {}
   }
 
+  /// Retorna o caminho do arquivo JSON de preferências em armazenamento temporário.
   File _arquivoPreferencias() {
     return File(
       '${Directory.systemTemp.path}${Platform.pathSeparator}aquisio_mobile_notif_prefs.json',
     );
   }
 
-  /// Limpa o estado em memória para testes automatizados.
+  /// Limpa o estado em memória para isolar testes automatizados.
   void resetarParaTestes() {
     pushServidorAtivo = false;
     _notificacoesAtivas = true;

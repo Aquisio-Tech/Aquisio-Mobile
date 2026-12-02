@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // [Firebase/Gradle] Processa android/app/google-services.json para gerar recursos FCM no APK.
     id("com.google.gms.google-services")
 }
 
@@ -16,6 +17,7 @@ android {
     }
 
     defaultConfig {
+        // [Firebase/AppId] Pacote oficial vinculado no projeto aquisio-tech do Firebase Console.
         applicationId = "br.com.aquisio.mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -49,10 +51,12 @@ flutter {
 }
 
 dependencies {
+    // [Firebase/BOM] Centraliza versões compatíveis dos SDKs nativos de mensageria FCM.
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
 }
 
+// [Build/Windows] Contorna erro de arquivos somente-leitura nos intermediários de assets no Windows durante rebuild.
 afterEvaluate {
     tasks.matching { it.name.startsWith("cleanMerge") && it.name.endsWith("Assets") }.configureEach {
         enabled = false

@@ -17,6 +17,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
+// Ponte nativa entre o Flutter (MethodChannel) e os recursos de notificação e Firebase no Android.
 class MainActivity : FlutterActivity() {
     companion object {
         const val CANAL_METODO = "aquisio/notificacoes_sistema"
@@ -26,25 +27,22 @@ class MainActivity : FlutterActivity() {
             "Avisos de agendamento de manutenção (aquisio-default), atualizações de status e resumo de autorizações"
         private const val REQ_PERMISSAO_NOTIFICACAO = 4102
 
-        // Credenciais do google-services.json (projeto aquisio-tech)
+        // Credenciais do google-services.json (projeto aquisio-tech).
         const val FIREBASE_PROJECT_ID = "aquisio-tech"
         const val FIREBASE_PROJECT_NUMBER = "419731654511"
         const val FIREBASE_APP_ID = "1:419731654511:android:2676cf5dc59fcb6bf1ca9a"
         const val FIREBASE_API_KEY = "AIzaSyAcrNgHhZZXau6qAvK8v1_SJ5qP8yufRC4"
         const val FIREBASE_STORAGE_BUCKET = "aquisio-tech.firebasestorage.app"
 
-        // Tópico padrão para avisos de agendamento de manutenção e inativação temporária do sistema
+        // Tópico padrão para avisos de manutenção e inativação temporária do sistema.
         const val TOPICO_PADRAO_MANUTENCAO = "aquisio-default"
 
-        @Volatile
-        private var methodChannelAtivo: MethodChannel? = null
+        @Volatile private var methodChannelAtivo: MethodChannel? = null
+        @Volatile private var ultimoTokenFcm: String? = null
+        // Payload da notificação tocada antes de o Flutter concluir a inicialização.
+        @Volatile private var toqueNotificacaoPendente: Map<String, Any?>? = null
 
-        @Volatile
-        private var ultimoTokenFcm: String? = null
-
-        @Volatile
-        private var toqueNotificacaoPendente: Map<String, Any?>? = null
-
+        // Inicializa o FirebaseApp manualmente caso o plugin google-services não tenha rodado.
         fun garantirFirebaseInicializado(context: Context): Boolean {
             return try {
                 if (FirebaseApp.getApps(context).isEmpty()) {
@@ -96,6 +94,7 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // Monta e exibe a notificação local na barra de status com ação para reabrir o aplicativo.
         fun exibirNotificacaoDoContexto(
             context: Context,
             id: Int,
@@ -167,6 +166,7 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // Encaminha uma mensagem push recebida em primeiro plano para a camada Flutter.
         fun encaminharMensagemFcmParaFlutter(
             id: Int,
             titulo: String,
@@ -197,16 +197,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Prepara o canal de notificações, o Firebase e a inscrição no tópico global na inicialização.
         criarCanalNotificacao(this)
         garantirFirebaseInicializado(applicationContext)
         inscreverNoTopicoPadraoManutencao(applicationContext)
 
+        // Registra o canal de comunicação entre Flutter e Android nativo.
         val canal = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CANAL_METODO)
         methodChannelAtivo = canal
+        // Verifica se o aplicativo foi aberto pelo toque em uma notificação.
         extrairToqueDeIntent(intent)
 
         canal.setMethodCallHandler { call, result ->
             when (call.method) {
+                // Inicializa o FCM, solicita permissão no Android 13+, inscreve nos tópicos e devolve o token ao Flutter.
                 "inicializarFirebase" -> {
                     solicitarPermissaoSeNecessario()
                     garantirFirebaseInicializado(applicationContext)
@@ -216,6 +220,7 @@ class MainActivity : FlutterActivity() {
                     val topicoUsuario = call.argument<String>("topicoUsuario")
                     val listaTopicos = call.argument<List<String>>("topicos").orEmpty()
 
+                    // LinkedHashSet evita assinaturas repetidas mantendo a ordem de prioridade.
                     val topicosParaInscrever = linkedSetOf(
                         TOPICO_PADRAO_MANUTENCAO,
                         topicoPrimario
@@ -231,6 +236,7 @@ class MainActivity : FlutterActivity() {
                         for (t in topicosParaInscrever) {
                             fcm.subscribeToTopic(t)
                         }
+                        // Obtém o token real do aparelho de forma assíncrona.
                         fcm.token.addOnCompleteListener { task ->
                             val token: String? =
                                 if (task.isSuccessful && !task.result.isNullOrBlank()) {
@@ -252,6 +258,7 @@ class MainActivity : FlutterActivity() {
                             )
                         }
                     } catch (_: Exception) {
+                        // Em aparelhos sem Google Play Services, devolve o último token em cache.
                         val tokenFallback: String? = ultimoTokenFcm
                         result.success(
                             mapOf(
@@ -267,6 +274,7 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                 }
+                // Inscreve o aparelho em um tópico adicional (ex.: usuário ou perfil).
                 "inscreverTopico" -> {
                     val topico = call.argument<String>("topico") ?: TOPICO_PADRAO_MANUTENCAO
                     garantirFirebaseInicializado(applicationContext)
@@ -276,6 +284,7 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                // Remove a assinatura pessoal no logout sem cancelar o tópico global de manutenção.
                 "cancelarInscricaoTopico" -> {
                     val topico = call.argument<String>("topico")
                     if (!topico.isNullOrBlank() && topico != TOPICO_PADRAO_MANUTENCAO) {
@@ -287,10 +296,12 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                // Solicita permissão de notificação ao usuário e retorna o status atual.
                 "solicitarPermissao" -> {
                     solicitarPermissaoSeNecessario()
                     result.success(temPermissaoNotificacao(this))
                 }
+                // Dispara uma notificação local na barra de status a pedido do Flutter.
                 "exibirNotificacao" -> {
                     val id = call.argument<Int>("id")
                         ?: (System.currentTimeMillis() % 100000).toInt()
@@ -305,6 +316,7 @@ class MainActivity : FlutterActivity() {
                     )
                     result.success(true)
                 }
+                // Entrega uma única vez os dados da notificação que abriu o aplicativo.
                 "consumirNotificacaoTocada" -> {
                     val pendente = toqueNotificacaoPendente
                     toqueNotificacaoPendente = null
@@ -315,12 +327,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Captura a nova Intent quando a Activity já está aberta e o usuário toca em uma notificação.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         extrairToqueDeIntent(intent)
     }
 
+    // Converte os extras da notificação tocada (local ou FCM) em payload padrão e notifica o Flutter.
     private fun extrairToqueDeIntent(intent: Intent?) {
         val extras = intent?.extras ?: return
         val clicouLocal = extras.getBoolean("aquisio_notif_click", false)
@@ -349,6 +363,7 @@ class MainActivity : FlutterActivity() {
             extras.getString("referencia_id")?.toIntOrNull()
         }
 
+        // Limpa marcadores para impedir reprocessamento do mesmo clique em futuras rotações/resumos.
         intent.removeExtra("aquisio_notif_click")
         intent.removeExtra("google.message_id")
 
@@ -369,6 +384,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Evita manter referência ao MethodChannel após a destruição da Activity.
     override fun onDestroy() {
         if (methodChannelAtivo != null) {
             methodChannelAtivo = null
@@ -376,6 +392,7 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    // Solicita a permissão POST_NOTIFICATIONS no Android 13+ quando ainda não concedida.
     private fun solicitarPermissaoSeNecessario() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !temPermissaoNotificacao(this)
@@ -387,6 +404,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Verifica permissão e delega a exibição na barra de status para exibirNotificacaoDoContexto.
     private fun exibirNotificacaoNativa(
         id: Int,
         titulo: String,
