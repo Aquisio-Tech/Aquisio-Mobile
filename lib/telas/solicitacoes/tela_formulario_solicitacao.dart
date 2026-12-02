@@ -89,15 +89,15 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       _itens = existente.itens
           .where((item) => item.status != 'cancelado')
           .toList();
-    } else if (baseRepeticao != null) {
+    } else if (baseRepeticao != null) { // Copia os itens da anterior filtrando produtos inativados.
       _justificativaCtrl = TextEditingController(
         text: baseRepeticao.justificativa,
       );
       _itens = [];
       for (final item in baseRepeticao.itens) {
-        final produtoCatalogo =
+        final produtoCatalogo = // Busca status atualizado do produto no catálogo em memória.
             CatalogoProdutosPadrao.buscarPorId(item.produtoId) ?? item.produto;
-        if (produtoCatalogo != null && !produtoCatalogo.status) {
+        if (produtoCatalogo != null && !produtoCatalogo.status) { // Ignora produto inativo e registra aviso.
           _produtosInativosRemovidos.add(
             '${produtoCatalogo.codigo} — ${produtoCatalogo.nome}',
           );
@@ -119,7 +119,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       _itens = [];
     }
 
-    if (!widget.semConexao && !AquisioRepository.instance.modoTesteOffline) {
+    if (!widget.semConexao && !AquisioRepository.instance.modoTesteOffline) { // Atualiza o catálogo em segundo plano.
       AquisioRepository.instance.sincronizarCatalogo().ignore();
     }
   }
@@ -190,8 +190,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
-  /// Abre o modal de inclusão ou edição de item da solicitação (`SolicitacaoItemFormModal`).
-  /// Abre o modal inferior para adicionar ou editar um item (produto, quantidade e observação).
+  /// Abre o painel inferior para adicionar ou editar um item da solicitação
+  /// (seleção de produto, quantidade e observação opcional).
   Future<void> _abrirFormularioItem({
     SolicitacaoItem? itemAtual,
     int? indiceEdicao,
@@ -220,7 +220,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, atualizarModal) {
-            Future<void> escolherProduto() async {
+            Future<void> escolherProduto() async { // Abre a busca de produtos para seleção.
               final escolhido = await Navigator.of(ctx).push<Produto>(
                 MaterialPageRoute<Produto>(
                   builder: (_) => const TelaBuscaProdutos(modoSelecao: true),
@@ -235,7 +235,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
             }
 
             void confirmarItem() {
-              final qtdTexto = qtdCtrl.text.trim().replaceAll(',', '.');
+              final qtdTexto = qtdCtrl.text.trim().replaceAll(',', '.'); // Aceita vírgula como separador decimal.
               final qtd = double.tryParse(qtdTexto);
 
               atualizarModal(() {
@@ -250,7 +250,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
               if (erroProduto != null || erroQuantidade != null) return;
 
               final prod = produtoSelecionado!;
-              final novoItem = SolicitacaoItem(
+              final novoItem = SolicitacaoItem( // Preserva os identificadores ao editar um item existente.
                 idLocal: itemAtual?.idLocal,
                 solicitacaoId: itemAtual?.solicitacaoId,
                 idServidor: itemAtual?.idServidor,
@@ -321,7 +321,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      InkWell(
+                      InkWell( // Abre a tela de busca para selecionar um produto ativo.
                         key: const Key('botao_buscar_produto_modal'),
                         onTap: escolherProduto,
                         borderRadius: BorderRadius.circular(10),
@@ -427,7 +427,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
                                   ),
                                 ),
                                 const SizedBox(height: 6),
-                                Container(
+                                Container( // Unidade de medida herdada do produto selecionado.
                                   height: 40,
                                   alignment: Alignment.centerLeft,
                                   padding: const EdgeInsets.symmetric(
@@ -522,7 +522,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       } else {
         _itens.add(itemSalvo);
       }
-      _renumerarItens();
+      _renumerarItens(); // Mantém a numeração sequencial consistente.
     });
   }
 
@@ -544,8 +544,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     ];
   }
 
-  /// Exibe o diálogo de confirmação de exclusão de item idêntico ao `ConfirmDialog` web.
-  /// Solicita confirmação e remove um item da lista do formulário.
+  /// Solicita confirmação do usuário antes de remover um item
+  /// da lista da solicitação.
   Future<void> _confirmarExclusaoItem(int indice) async {
     final item = _itens[indice];
     final nomeProd = item.produto?.nome ?? 'Item sem produto no catálogo';
@@ -649,11 +649,11 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     });
   }
 
-  /// Valida justificativa/itens e persiste a solicitação (online na API ou offline na fila FIFO).
+  /// Valida os campos e salva a solicitação no servidor ou na fila offline.
   Future<void> _salvarSolicitacao() async {
-    // Evita duplo envio em toques repetidos durante a requisição.
+    // Evita envio duplicado em toques repetidos.
     if (_salvando) return;
-    // 1. Valida preenchimento obrigatório da justificativa e presença de pelo menos 1 item.
+    // Valida preenchimento obrigatório da justificativa e presença de pelo menos 1 item.
     final justificativa = _justificativaCtrl.text.trim();
     setState(() {
       _erroJustificativa = justificativa.isEmpty ? 'Campo obrigatório' : null;
@@ -678,7 +678,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       }
     }
 
-    // 2. Monta o rascunho imutável com todos os itens adicionados no formulário.
+    // Monta o rascunho local com os itens informados no formulário.
     final existente = widget.solicitacaoExistente;
     final rascunhoLocal = Solicitacao(
       idLocal: existente?.idLocal ?? widget.proximoIdLocal,
@@ -695,8 +695,8 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       itens: _itens,
     );
 
-    // 3. Se já estiver sem conexão (ou em modo de teste), devolve rascunho marcado como aguardando envio.
-    if (widget.semConexao || AquisioRepository.instance.modoTesteOffline) {
+    // No modo offline de teste em memória, retorna o rascunho direto sem SQLite.
+    if (AquisioRepository.instance.modoTesteOffline) {
       final situacaoEnvio = widget.semConexao
           ? 'aguardando_envio'
           : 'sincronizado';
@@ -723,28 +723,33 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
       return;
     }
 
-    // 4. Online: tenta criar (POST) ou atualizar (PUT); se a rede cair no envio, cai na fila offline.
+    // Salva pelo repositório: envia ao servidor se conectado ou grava no SQLite e na fila offline.
     setState(() => _salvando = true);
 
     try {
       final Solicitacao confirmada;
       if (_modoEdicao && existente?.idServidor != null) {
+        // Atualiza justificativa e itens (ou enfileira atualização offline).
         final idServidor = existente!.idServidor!;
         confirmada = await AquisioRepository.instance.atualizarSolicitacao(
           idServidor,
           rascunhoLocal.toApiMap(usuarioSolicitanteId: widget.sessao.usuarioId),
           rascunho: rascunhoLocal,
+          offlineDireto: widget.semConexao,
         );
       } else {
+        // Envia nova solicitação ou grava aguardando envio na fila offline.
         confirmada = await AquisioRepository.instance.criarSolicitacao(
           rascunhoLocal,
           usuarioSolicitanteId: widget.sessao.usuarioId,
+          offlineDireto: widget.semConexao,
         );
       }
       if (!mounted) return;
       Navigator.of(context).pop(confirmada);
     } on AuthApiException catch (e) {
       if (!mounted) return;
+      // Falha de rede durante a chamada devolve o rascunho já salvo na fila offline.
       if (e.semConexao) {
         Navigator.of(context).pop(rascunhoLocal);
         return;
@@ -762,7 +767,6 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     }
   }
 
-  /// Monta o formulário de criação/edição/repetição de solicitação com barra de salvamento.
   @override
   Widget build(BuildContext context) {
     final existente = widget.solicitacaoExistente;
@@ -825,10 +829,12 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // Avisa quando sem conexão que o número oficial será gerado após sincronizar.
             if (widget.semConexao) ...[
               _avisoModoOffline(),
               const SizedBox(height: 12),
             ],
+            // Alerta listando produtos inativos removidos ao repetir a solicitação.
             if (_produtosInativosRemovidos.isNotEmpty) ...[
               _avisoProdutosInativados(),
               const SizedBox(height: 12),
@@ -1034,6 +1040,7 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
             ),
           ),
           const SizedBox(height: 6),
+          // Limpa o erro de validação da justificativa assim que o usuário digita.
           TextField(
             key: const Key('campo_justificativa_solicitacao'),
             controller: _justificativaCtrl,
@@ -1224,8 +1231,9 @@ class _TelaFormularioSolicitacaoState extends State<TelaFormularioSolicitacao> {
     );
   }
 
-  /// Card de um item no formulário com botões de editar e excluir.
+  /// Linha de um item no formulário com opções de editar e excluir.
   Widget _linhaItemSolicitado(int indice, SolicitacaoItem item) {
+    // Usa o produto vinculado ao item ou busca no catálogo local pelo identificador.
     final produto =
         item.produto ?? CatalogoProdutosPadrao.buscarPorId(item.produtoId);
     final codigo = produto?.codigo ?? '—';

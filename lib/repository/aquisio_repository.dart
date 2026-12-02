@@ -17,11 +17,11 @@ import 'ordem_compra_repository.dart';
 import 'produto_repository.dart';
 import 'solicitacao_repository.dart';
 
-/// Ponto central de dados do aplicativo (comunicação com a API + banco local SQLite).
+/// Ponto central de dados do aplicativo (comunicação com a API e banco local SQLite).
 ///
 /// Em vez de as telas falarem direto com a rede ou com o banco, elas chamam
 /// este repositório, que decide se busca na API, salva no SQLite para uso sem
-/// internet ou coloca a operação na fila de envio (ordem de chegada / FIFO).
+/// internet ou coloca a operação na fila de envio (da mais antiga para a mais nova).
 class AquisioRepository {
   AquisioRepository({
     AuthApiClient? apiClient,
@@ -52,13 +52,13 @@ class AquisioRepository {
   /// Indica se o repositório está rodando em modo simulado offline para testes de widget.
   bool get modoTesteOffline => _modoTesteOffline;
 
-  /// Verifica a alcançabilidade da API (`/sanctum/csrf-cookie`) com timeouts curtos.
+  /// Verifica se a API está acessível (`/sanctum/csrf-cookie`) usando tempos limites curtos.
   ///
-  /// Respostas lentas (timeout) não marcam o aparelho como sem rede quando a API é alcançável.
+  /// Respostas lentas (tempo limite excedido) não marcam o aparelho como sem rede quando a API responde.
   Future<bool> verificarConexaoApi() async {
     if (_modoTesteOffline) return true;
     try {
-      // Endpoint público do Sanctum usado apenas como sonda leve de conectividade.
+      // Endpoint público do Sanctum usado apenas como teste rápido de conectividade.
       await _api.get(
         '/sanctum/csrf-cookie',
         connectionTimeoutOverride: const Duration(seconds: 3),
@@ -66,7 +66,7 @@ class AquisioRepository {
       );
       return true;
     } on AuthApiException catch (e) {
-      // Servidor lento (timeout) não é falta de conexão: o aparelho alcança a API.
+      // Servidor lento (tempo limite excedido) não significa falta de conexão: o aparelho alcança a API.
       if (e.porTimeout) return true;
       return !e.semConexao;
     } catch (_) {
@@ -119,10 +119,10 @@ class AquisioRepository {
     return (produtos: produtos, categorias: categorias);
   }
 
-  /// Despacha primeiro a fila offline (FIFO) e depois sincroniza as solicitações do departamento.
+  /// Envia primeiro a fila offline (da mais antiga para a mais nova) e depois sincroniza as solicitações.
   Future<List<Solicitacao>> listarSolicitacoes() async {
     if (_usarBancoLocal && !_modoTesteOffline) {
-      // Envia pendências locais antes de baixar o estado atualizado do servidor.
+      // Envia pendências locais na ordem em que foram feitas antes de baixar o estado atualizado do servidor.
       try {
         await sincronizarFilaPendente();
       } catch (_) {}
@@ -138,13 +138,13 @@ class AquisioRepository {
   /// Envia uma nova solicitação para a API (ou salva no SQLite e na fila offline se estiver sem rede).
   Future<Solicitacao> criarSolicitacao(
     Solicitacao solicitacao, {
-    int? usuarioSolicitanteId,
+    int? usuarioSolicitanteId, bool offlineDireto = false,
   }) {
     return _solicitacaoRepo.criar(
       api: _api,
       usarBancoLocal: _usarBancoLocal,
       solicitacao: solicitacao,
-      usuarioSolicitanteId: usuarioSolicitanteId,
+      usuarioSolicitanteId: usuarioSolicitanteId, offlineDireto: offlineDireto,
     );
   }
 
@@ -153,7 +153,7 @@ class AquisioRepository {
     int idServidor,
     Map<String, dynamic> payload, {
     Solicitacao? rascunho,
-    String? motivoCancelamento,
+    String? motivoCancelamento, bool offlineDireto = false,
   }) {
     return _solicitacaoRepo.atualizarRemotoOuEnfileirar(
       api: _api,
@@ -161,7 +161,7 @@ class AquisioRepository {
       idServidor: idServidor,
       payload: payload,
       rascunho: rascunho,
-      motivoCancelamento: motivoCancelamento,
+      motivoCancelamento: motivoCancelamento, offlineDireto: offlineDireto,
     );
   }
 
@@ -171,6 +171,7 @@ class AquisioRepository {
     int? gerenteId,
   }) async {
     final idServidor = solicitacao.idServidor;
+    // Apenas solicitações já enviadas ao servidor possuem `idServidor` para autorização remota.
     if (idServidor == null) {
       throw const AuthApiException(
         message:
@@ -256,7 +257,7 @@ class AquisioRepository {
     return _filaRepo.contarPendentes();
   }
 
-  /// Envia para a API, na ordem em que foram criadas (FIFO), as ações feitas offline.
+  /// Envia para a API, na ordem em que foram feitas (da mais antiga para a mais nova), as ações offline.
   Future<int> sincronizarFilaPendente() async {
     if (_modoTesteOffline || !_usarBancoLocal) return 0;
     return _filaRepo.sincronizarPendentes(
@@ -266,6 +267,7 @@ class AquisioRepository {
   }
 
   /// Apaga todos os dados locais das tabelas do SQLite ao encerrar a sessão (logout).
+  // Limpa tabelas dependentes (fila, solicitações, ordens de compra) antes dos catálogos base.
   Future<void> limparDadosLocais() async {
     if (_modoTesteOffline || !_usarBancoLocal) return;
     try {
@@ -297,6 +299,7 @@ class AquisioRepository {
       }
       return lista;
     } on AuthApiException catch (e) {
+      // Se a rota `/estabelecimentos` falhar por permissão ou ausência (exceto 401/rede), extrai de `/auth/contextos`.
       if (e.semConexao || e.statusCode == 401) rethrow;
       final json = await _api.get('/auth/contextos');
       return AuthRepository.extrairEstabelecimentosDeContextos(
@@ -304,5 +307,51 @@ class AquisioRepository {
         empresaIdPreferencial: TokenStorage.instance.sessao?.empresaId,
       );
     }
+  }
+
+  /// Carrega solicitações, notificações, ordens e catálogo salvos no SQLite.
+  ///
+  /// Permite que a tela inicial exiba dados salvos e rascunhos `aguardando_envio`
+  /// imediatamente ao abrir o app, mesmo antes da resposta da API ou sem internet.
+  Future<
+    ({
+      List<Solicitacao> solicitacoes,
+      List<Notificacao> notificacoes,
+      List<OrdemCompra> ordensCompra,
+    })
+  >
+  carregarCacheLocal({required bool visualizaOrdensCompra}) async {
+    if (_modoTesteOffline || !_usarBancoLocal) {
+      return (
+        solicitacoes: const <Solicitacao>[],
+        notificacoes: const <Notificacao>[],
+        ordensCompra: const <OrdemCompra>[],
+      );
+    }
+
+    final categorias = await _categoriaRepo.listar(apenasAtivas: true);
+    final produtos = await _produtoRepo.listar(apenasAtivos: false);
+    final solicitacoes = await _solicitacaoRepo.listar();
+    final notificacoes = await _notificacaoRepo.listar();
+    final ordens = visualizaOrdensCompra
+        ? await _ordemRepo.listar()
+        : const <OrdemCompra>[];
+
+    final idsRecentes = SolicitacaoRepository.extrairIdsRecentesDoDepartamento(
+      solicitacoes,
+      departamentoId: TokenStorage.instance.sessao?.departamentoId,
+      limite: 5,
+    );
+    CatalogoProdutosPadrao.atualizarCache(
+      produtos: produtos.isEmpty ? null : produtos,
+      categorias: categorias.isEmpty ? null : categorias,
+      idsRecentes: idsRecentes.isEmpty ? null : idsRecentes,
+    );
+
+    return (
+      solicitacoes: solicitacoes,
+      notificacoes: notificacoes,
+      ordensCompra: ordens,
+    );
   }
 }

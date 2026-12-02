@@ -73,7 +73,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   /// Indica se o aparelho está sem conectividade ativa com a API.
   late bool _semConexao;
 
-  /// Listas principais compartilhadas por parâmetros com as abas filhas (lifting state up).
+  /// Listas principais centralizadas na tela inicial e compartilhadas com as abas filhas.
   late List<Solicitacao> _solicitacoesDepartamento;
   late List<Notificacao> _notificacoes;
   late List<OrdemCompra> _ordensCompra;
@@ -95,7 +95,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    // 1. Observa ciclo de vida do app (ex.: voltar do segundo plano).
+    // 1. Observa mudanças de estado do aplicativo (por exemplo, voltar do segundo plano).
     WidgetsBinding.instance.addObserver(this);
     _sessao = widget.sessao;
     _semConexao = widget.semConexaoInicial ?? false;
@@ -103,13 +103,13 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       widget.estabelecimentos,
     );
 
-    // 2. Redireciona ao login se qualquer chamada autenticada devolver HTTP 401.
+    // 2. Redireciona ao login se qualquer chamada autenticada retornar sessão expirada (HTTP 401).
     AuthApiClient.aoExpirarSessao = (mensagem) {
       _tratarSessaoExpirada(mensagem);
     };
 
-    // 3. Em modo real, dispara a primeira sincronização após o 1º frame ser desenhado.
-    if (AquisioRepository.instance.modoTesteOffline) {
+    // 3. Em uso normal, dispara a primeira sincronização depois que a tela montar.
+    if (AquisioRepository.instance.modoTesteOffline) { // Usa listas simuladas em memória nos testes.
       _solicitacoesDepartamento = widget.solicitacoesIniciais ?? [];
       _atualizarRecentesDoDepartamento();
       _notificacoes = widget.notificacoesIniciais ?? [];
@@ -123,14 +123,14 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       _solicitacoesDepartamento = [];
       _notificacoes = [];
       _ordensCompra = [];
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) { // Aguarda a tela montar antes de carregar o banco local e sincronizar.
         if (mounted) {
-          _sincronizarAgora(silencioso: true);
+          _inicializarDadosLocaisERemotos();
         }
       });
     }
 
-    // 4. Escuta pushes recebidos com o app aberto para atualizar o sino na hora.
+    // 4. Escuta notificações recebidas com o aplicativo aberto para atualizar o sino na hora.
     NotificacaoSistemaService.instance.aoReceberNotificacaoPush =
         (notificacao) {
           if (!mounted) return;
@@ -142,7 +142,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           });
         };
 
-    // 5. Escuta toques em notificações da barra do Android (marca lida + navega).
+    // 5. Escuta toques em notificações da barra do aparelho para marcar como lida e abrir a tela.
     NotificacaoSistemaService.instance.aoTocarNotificacaoSistema =
         (notificacao, tipo) {
           if (!mounted) return;
@@ -150,14 +150,14 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           _abrirDestinoNotificacao(notificacao, tipoDisparo: tipo);
         };
 
-    // 6. Inscreve o aparelho nos tópicos FCM do usuário/empresa e checa abertura por toque.
+    // 6. Registra o aparelho para receber notificações e verifica se o app foi aberto por uma delas.
     NotificacaoSistemaService.instance.inicializarParaSessao(_sessao).then((_) {
       if (!mounted) return;
       setState(() {});
       NotificacaoSistemaService.instance.verificarNotificacaoTocadaAoIniciar();
     });
 
-    if (widget.semConexaoInicial == null &&
+    if (widget.semConexaoInicial == null && // Verifica a conexão periodicamente (20s online, 5s offline).
         !Platform.environment.containsKey('FLUTTER_TEST')) {
       _verificarConexaoAutomaticamente();
       _monitorConexao = Timer.periodic(
@@ -230,12 +230,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
 
   /// Monitora periodicamente a conectividade com a API (a cada 20s online ou
   /// a cada 5s quando offline) e dispara sincronização automática ao reconectar.
-  Future<void> _verificarConexaoAutomaticamente() async {
+  Future<void> _verificarConexaoAutomaticamente() async { // Detecta quando a conexão volta e envia pendências locais.
     if (_verificandoConexao) return;
     _verificandoConexao = true;
     _ultimaVerificacaoConexao = DateTime.now();
     try {
-      var conectado = await _possuiInternetAtiva();
+      var conectado = await _possuiInternetAtiva(); // Primeira verificação de acesso ao servidor.
       if (!conectado) {
         // Uma única falha pode ser só uma oscilação do servidor: tenta de novo
         // antes de avisar o usuário que está sem conexão.
@@ -250,7 +250,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         setState(() => _semConexao = !conectado);
       }
 
-      if (estavaSemConexao && conectado) {
+      if (estavaSemConexao && conectado) { // Conexão voltou: envia pendências locais imediatamente.
         await _sincronizarAgora(silencioso: true);
       }
     } finally {
@@ -351,7 +351,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   // =========================================================================
   // SINCRONIZAÇÃO COM A API E FILA OFFLINE
   // =========================================================================
-  /// Envia pendências locais, sincroniza catálogo, solicitações, notificações e ordens via `Future.wait`.
+  /// Envia pendências locais e atualiza catálogo, solicitações, notificações e ordens em paralelo.
   Future<void> _sincronizarAgora({bool silencioso = false}) async {
     // 1. Se estiver no modo de teste sem rede, apenas informa o usuário.
     if (_semConexao && AquisioRepository.instance.modoTesteOffline) {
@@ -407,7 +407,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     }
 
     try {
-      // 3. Reenvia solicitações pendentes locais antes de baixar a lista atualizada.
+      // 3. Reenvia solicitações pendentes do aparelho em ordem antes de baixar a lista atualizada.
       final pendentesLocais = _solicitacoesDepartamento
           .where((s) => s.pendenteSincronizacao)
           .toList();
@@ -417,20 +417,20 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         try {
           final idServidor = pendente.idServidor;
           if (idServidor == null) {
-            // Rascunho criado offline: envia POST /solicitacoes.
+            // Rascunho criado sem conexão: envia nova solicitação para o servidor.
             await AquisioRepository.instance.criarSolicitacao(
               pendente,
               usuarioSolicitanteId: _sessao.usuarioId,
             );
           } else if (pendente.status == 'cancelado') {
-            // Cancelamento feito offline: envia PUT com motivo.
+            // Cancelamento feito sem conexão: envia cancelamento com motivo para o servidor.
             await AquisioRepository.instance.cancelarSolicitacao(
               pendente,
               motivo:
                   pendente.motivoCancelamento ?? 'Cancelado em modo offline.',
             );
           } else {
-            // Edição feita offline: envia PUT /solicitacoes/{id}.
+            // Edição feita sem conexão: envia atualização da solicitação para o servidor.
             await AquisioRepository.instance.atualizarSolicitacao(
               idServidor,
               pendente.toApiMap(usuarioSolicitanteId: _sessao.usuarioId),
@@ -449,7 +449,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       late final List<Solicitacao> solicitacoesRemotas;
       late final List<Notificacao> notificacoesRemotas;
 
-      // 4. Dispara todas as consultas em paralelo (catálogo, solicitações, notificações, unidades e OCs).
+      // 4. Busca em paralelo catálogo, solicitações, notificações, unidades e ordens de compra.
       await Future.wait([
         AquisioRepository.instance.sincronizarCatalogo(),
         AquisioRepository.instance.listarSolicitacoes().then(
@@ -466,7 +466,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
               }
             })
             .catchError((_) {}),
-        if (_sessao.visualizaOrdensCompra)
+        if (_sessao.visualizaOrdensCompra) // Solicitante comum não consulta Ordens de Compra.
           AquisioRepository.instance
               .listarOrdensCompra()
               .then<void>((lista) => ordensRemotas = lista)
@@ -510,7 +510,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         solicitacoesMescladas.insert(0, falha);
       }
 
-      // 5. Atualiza listas na tela, cache de recentes e dispara avisos locais pós-sincronização.
+      // 5. Atualiza as listas na tela, o cache de recentes e dispara alertas locais após sincronizar.
       setState(() {
         _sincronizando = false;
         _semConexao = false;
@@ -659,7 +659,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     final idx = MenuNavegacao.abasVisiveis(
       exibirAutorizacoes: _exibeAbaAutorizacoes,
     ).indexOf(AbaMenuAquisio.autorizacoes);
-    if (idx >= 0) {
+    if (idx >= 0) { Navigator.of(context).popUntil((r) => r.isFirst); // Volta para TelaInicio se aberta notificação sobre outra rota.
       setState(() {
         if (aba != null) {
           _abaAutorizacoesSelecionada = aba;
@@ -670,7 +670,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   }
 
   /// Navega para a aba Solicitações aplicando um filtro inicial de status quando informado.
-  void _irParaSolicitacoes({String? status}) {
+  void _irParaSolicitacoes({String? status}) { Navigator.of(context).popUntil((r) => r.isFirst);
     setState(() {
       _filtroStatusSolicitacao = status;
       _indiceAba = 2;
@@ -762,7 +762,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     String? tipoDisparo,
     VoidCallback? fecharModal,
   }) {
-    if (tipoDisparo == 'resumo_solicitacoes') {
+    if (tipoDisparo == 'resumo_solicitacoes') { // Resumo de solicitações abre direto a sub-aba correspondente em Autorizações.
       fecharModal?.call();
       if (_sessao.podeAutorizarSolicitacoes) {
         _irParaAutorizacoes(aba: AbaModuloAutorizacao.solicitacoes);
@@ -772,7 +772,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       return;
     }
 
-    if (tipoDisparo == 'resumo_ordens') {
+    if (tipoDisparo == 'resumo_ordens') { // Resumo de ordens abre direto a sub-aba Ordens de Compra.
       fecharModal?.call();
       if (_sessao.podeAutorizarOrdensCompra) {
         _irParaAutorizacoes(aba: AbaModuloAutorizacao.ordensCompra);
@@ -791,11 +791,11 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       return;
     }
 
-    final refId = item.referenciaId;
-    final numDoc = item.numeroDocumentoNoTexto;
+    final refId = item.referenciaId; // Identificador do documento enviado nos dados da notificação.
+    final numDoc = item.numeroDocumentoNoTexto; // Alternativa caso o número venha apenas no texto da notificação.
     final ehOrdem =
         item.referenciaTipo == 'ordem_compra' || item.categoria == 'ordem';
-    if (ehOrdem && _sessao.visualizaOrdensCompra) {
+    if (ehOrdem && _sessao.visualizaOrdensCompra) { // Localiza a ordem de compra em memória por identificador ou número.
       OrdemCompra? oc;
       if (refId != null) {
         oc = _ordensCompra.where((o) => o.id == refId).firstOrNull;
@@ -805,12 +805,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
             .where(
               (o) =>
                   o.numero == numDoc ||
-                  (numDoc > 10000 && o.numero == numDoc % 10000),
+                  (numDoc > 10000 && o.numero == numDoc % 10000), // Trata código composto (ano+número).
             )
             .firstOrNull;
       }
       fecharModal?.call();
-      if (oc != null) {
+      if (oc != null) { // Abre TelaDetalheOrdemCompra direto quando a OC existe na lista carregada.
         final ordemSelecionada = oc;
         Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
@@ -822,7 +822,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
             ),
           ),
         );
-      } else if (_sessao.podeAutorizarOrdensCompra) {
+      } else if (_sessao.podeAutorizarOrdensCompra) { // Caso contrário, leva para a lista/fila correspondente.
         _irParaAutorizacoes(aba: AbaModuloAutorizacao.ordensCompra);
       } else {
         _abrirOrdensCompra();
@@ -830,7 +830,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       return;
     }
 
-    final ehSolicitacao =
+    final ehSolicitacao = // Identifica notificações ligadas a solicitações.
         item.referenciaTipo == 'solicitacao' ||
         item.categoria == 'solicitacao' ||
         refId != null ||
@@ -847,13 +847,13 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
             .where((s) => s.numero == numDoc)
             .firstOrNull;
       }
-      if (sol != null) {
+      if (sol != null) { // Abre TelaDetalheSolicitacao direto se encontrada.
         fecharModal?.call();
         _abrirDetalhesSolicitacao(sol);
         return;
       }
 
-      fecharModal?.call();
+      fecharModal?.call(); // Se não encontrar na lista local, abre Autorizações ou Solicitações.
       final textoLower = '${item.assunto} ${item.mensagem}'.toLowerCase();
       if (_sessao.podeAutorizarSolicitacoes &&
           (textoLower.contains('aguarda') || textoLower.contains('autoriz'))) {
@@ -864,12 +864,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       return;
     }
 
-    if (fecharModal == null) {
+    if (fecharModal == null) { // Avisos gerais (por exemplo, manutenção) abrem a Central de Notificações.
       _abrirCentralNotificacoes();
     }
   }
 
-  /// Exibe a central de notificações em modal inferior com marcação de leitura online/offline.
+  /// Exibe a central de notificações na parte inferior da tela com marcação de leitura.
   void _abrirCentralNotificacoes() {
     showModalBottomSheet<void>(
       context: context,
@@ -879,7 +879,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return StatefulBuilder(
+        return StatefulBuilder( // Permite atualizar estado visual do modal ao marcar itens como lidos.
           builder: (ctx, atualizarModal) {
             return SafeArea(
               child: Padding(
@@ -902,7 +902,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                           ),
                         ),
                         if (_naoLidas > 0)
-                          TextButton(
+                          TextButton( // Marca todas como lidas imediatamente na tela e envia ao servidor.
                             onPressed: () {
                               if (!AquisioRepository
                                   .instance
@@ -950,7 +950,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                       ),
                     for (final item in _notificacoesVisiveis) ...[
                       InkWell(
-                        onTap: () {
+                        onTap: () { // Marca como lida e abre o destino da notificação.
                           if (!item.lida) {
                             if (!AquisioRepository.instance.modoTesteOffline) {
                               AquisioRepository.instance
@@ -985,7 +985,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                           );
                         },
                         borderRadius: BorderRadius.circular(12),
-                        child: Container(
+                        child: Container( // Fundo azul claro destaca notificações ainda não lidas.
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
@@ -1016,7 +1016,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                                       ),
                                     ),
                                   ),
-                                  if (!item.lida)
+                                  if (!item.lida) // Ponto azul sinalizando leitura pendente.
                                     Container(
                                       width: 8,
                                       height: 8,
@@ -1050,11 +1050,11 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
-  /// Confirma o logout avisando sobre pendências offline, encerra a sessão e limpa a pilha.
-  Future<void> _confirmarSaida() async {
+  /// Confirma a saída avisando sobre pendências offline, encerra a sessão e volta ao login.
+  Future<void> _confirmarSaida() async { // Avisa caso existam itens não sincronizados no aparelho.
     final pendentes = _aguardandoEnvio;
 
-    final confirmar = await showDialog<bool>(
+    final confirmar = await showDialog<bool>( // Pede confirmação antes de limpar sessão e dados locais.
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: CoresAquisio.superficie,
@@ -1137,7 +1137,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
-  PreferredSizeWidget _construirCabecalho() {
+  PreferredSizeWidget _construirCabecalho() { // Barra superior com logotipo, seletor rápido de unidade e sino de notificações.
     final nomeUnidade = _sessao.estabelecimentoNome ?? 'Não informado';
 
     return AppBar(
@@ -1153,7 +1153,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           Expanded(
             child: Align(
               alignment: Alignment.centerRight,
-              child: InkWell(
+              child: InkWell( // Abre a seleção para trocar entre matriz e filiais.
                 onTap: _trocarEstabelecimento,
                 borderRadius: BorderRadius.circular(10),
                 child: Padding(
@@ -1177,7 +1177,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                           cor: CoresAquisio.primaria,
                         ),
                         const SizedBox(width: 6),
-                        Flexible(
+                        Flexible( // Evita corte de texto em nomes longos de unidade.
                           child: Text(
                             nomeUnidade,
                             overflow: TextOverflow.ellipsis,
@@ -1204,12 +1204,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         ],
       ),
       actions: [
-        Padding(
+        Padding( // Botão do sino com contador de avisos não lidos.
           padding: const EdgeInsets.only(right: 8),
           child: IconButton(
             onPressed: _abrirCentralNotificacoes,
             tooltip: 'Notificações',
-            icon: Badge(
+            icon: Badge( // Oculta o contador vermelho quando não há avisos não lidos.
               isLabelVisible: _naoLidas > 0,
               label: Text('$_naoLidas'),
               backgroundColor: CoresAquisio.erro,
@@ -1233,7 +1233,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   Widget _faixaConexaoESincronizacao() {
     final horario = _formatarHorario(_sessao.ultimaSincronizacao);
 
-    if (_semConexao) {
+    if (_semConexao) { // Faixa de alerta exibida quando o servidor está inacessível.
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -1260,7 +1260,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       );
     }
 
-    return Container(
+    return Container( // Faixa discreta com indicador verde e botão de atualização manual.
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: const BoxDecoration(
@@ -1288,10 +1288,10 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
               ),
             ),
           ),
-          InkWell(
+          InkWell( // Desabilitado enquanto uma sincronização já estiver em andamento.
             onTap: _sincronizando ? null : () => _sincronizarAgora(),
             borderRadius: BorderRadius.circular(8),
-            child: ConstrainedBox(
+            child: ConstrainedBox( // Garante área mínima de toque confortável na faixa.
               constraints: const BoxConstraints(minWidth: 48, minHeight: 44),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -1375,7 +1375,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
               ),
               child: _gradeStatusSolicitacoes(),
             ),
-            if (_sessao.visualizaOrdensCompra) ...[
+            if (_sessao.visualizaOrdensCompra) ...[ // Visível apenas para compradores e gerentes de compras.
               const SizedBox(height: 18),
               BlocoColapsavel(
                 headerKey: const Key('cabecalho_inicio_ordens'),
@@ -1388,7 +1388,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                 child: _cartaoResumoOrdensCompra(),
               ),
             ],
-            if (_exibeAbaAutorizacoes) ...[
+            if (_exibeAbaAutorizacoes) ...[ // Visível apenas para quem aprova solicitações ou ordens.
               const SizedBox(height: 18),
               BlocoColapsavel(
                 headerKey: const Key('cabecalho_inicio_autorizacoes'),
@@ -1440,7 +1440,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
+          Wrap( // Quebra a etiqueta do perfil para baixo em telas estreitas sem cortar texto.
             spacing: 8,
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1454,7 +1454,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                   color: CoresAquisio.texto,
                 ),
               ),
-              Container(
+              Container( // Etiqueta com o cargo definido por `_rotuloPerfil`.
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: CoresAquisio.primariaClara,
@@ -1521,7 +1521,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              OutlinedButton.icon(
+              OutlinedButton.icon( // Vai diretamente para a aba de busca de produtos.
                 onPressed: () => setState(() => _indiceAba = 1),
                 icon: _iconeSvg(
                   'iconeLupa.svg',
@@ -1560,7 +1560,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final larguraCard = (constraints.maxWidth - 12) / 2;
+        final larguraCard = (constraints.maxWidth - 12) / 2; // Duas colunas com espaçamento de 12px.
         return Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -1643,7 +1643,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Row( // Ícone colorido à esquerda + seta indicativa de clique à direita.
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Container(
@@ -1738,7 +1738,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         ),
         child: Row(
           children: [
-            Container(
+            Container( // Ícone em destaque azul claro para módulo de Ordens de Compra.
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: CoresAquisio.primariaClara,
@@ -1785,10 +1785,10 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
   }
 
   /// Seção com atalhos para solicitações e ordens aguardando autorização do gestor.
-  Widget _secaoAutorizacoesPendentes() {
+  Widget _secaoAutorizacoesPendentes() { // Exibe cartões separados conforme permissões individuais de aprovação.
     return Column(
       children: [
-        if (_sessao.podeAutorizarSolicitacoes)
+        if (_sessao.podeAutorizarSolicitacoes) // Atalho visível para Gerente de Departamento / Admin.
           _cartaoAtalhoPendencia(
             titulo: 'Autorização de Solicitações',
             subtitulo:
@@ -1801,7 +1801,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         if (_sessao.podeAutorizarSolicitacoes &&
             _sessao.podeAutorizarOrdensCompra)
           const SizedBox(height: 10),
-        if (_sessao.podeAutorizarOrdensCompra)
+        if (_sessao.podeAutorizarOrdensCompra) // Atalho visível para Gerente de Compras / Admin.
           _cartaoAtalhoPendencia(
             titulo: 'Autorização de Ordens de Compra',
             subtitulo:
@@ -1835,7 +1835,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         ),
         child: Row(
           children: [
-            Container(
+            Container( // Ícone em destaque âmbar sinalizando fila pendente de decisão.
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: CoresAquisio.avisoFundo,
@@ -1845,7 +1845,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
               child: _iconeSvg(iconeSvg, tamanho: 20, cor: CoresAquisio.aviso),
             ),
             const SizedBox(width: 12),
-            Expanded(
+            Expanded( // Título da fila e quantidade descritiva aguardando ação.
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1950,7 +1950,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(width: 10),
-            PilulaStatusCompra(
+            PilulaStatusCompra( // Rascunhos locais exibem etiqueta âmbar "Aguardando envio".
               status: aguardaEnvio ? 'aguardando_envio' : sol.status,
             ),
           ],
@@ -2025,9 +2025,10 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
-  /// Atualiza ou insere uma solicitação na lista de estado e dispara notificações locais quando aplicável.
+  /// Atualiza ou insere uma solicitação na lista em memória e reavalia alertas locais.
   void _atualizarSolicitacaoNaLista(Solicitacao atualizada) {
     setState(() {
+      // Procura pelo identificador local (rascunho offline) ou pelo identificador do servidor.
       final idx = _solicitacoesDepartamento.indexWhere((s) {
         if (atualizada.idLocal != null && s.idLocal == atualizada.idLocal) {
           return true;
@@ -2053,7 +2054,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         .ignore();
   }
 
-  /// Atualiza uma ordem de compra na lista de estado após alteração de status.
+  /// Atualiza uma ordem de compra na lista em memória após aprovação ou reversão.
   void _atualizarOrdemNaLista(OrdemCompra atualizada) {
     setState(() {
       final idx = _ordensCompra.indexWhere((o) => o.id == atualizada.id);
@@ -2088,11 +2089,12 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
     );
   }
 
-  /// Aba Perfil com dados do usuário, troca de unidade, senha, notificações e logout.
+  /// Aba Perfil com dados da conta, troca de unidade, senha, notificações, sincronização e saída.
   Widget _abaPerfil() {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Identificação do usuário, cargo, departamento e estabelecimento ativo.
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -2138,6 +2140,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(height: 16),
+        // Lista de ações da conta (unidade, senha, notificações, sincronização manual e saída).
         Material(
           color: CoresAquisio.superficie,
           shape: RoundedRectangleBorder(
@@ -2227,6 +2230,7 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
                 onTap: () => _sincronizarAgora(),
               ),
               const Divider(height: 1, color: CoresAquisio.borda),
+              // Exibe confirmação antes de apagar a sessão e os dados salvos no aparelho.
               ListTile(
                 leading: _iconeSvg(
                   'iconeSair.svg',
@@ -2310,5 +2314,30 @@ class _TelaInicioState extends State<TelaInicio> with WidgetsBindingObserver {
         ),
       ],
     );
+  }
+
+  /// Carrega imediatamente os dados salvos no banco local e depois sincroniza com o servidor.
+  Future<void> _inicializarDadosLocaisERemotos() async {
+    try {
+      final cache = await AquisioRepository.instance.carregarCacheLocal(
+        visualizaOrdensCompra: _sessao.visualizaOrdensCompra,
+      );
+      if (!mounted) return;
+      if (cache.solicitacoes.isNotEmpty ||
+          cache.notificacoes.isNotEmpty ||
+          cache.ordensCompra.isNotEmpty) {
+        setState(() {
+          _solicitacoesDepartamento = cache.solicitacoes;
+          _notificacoes = cache.notificacoes;
+          _ordensCompra = cache.ordensCompra;
+        });
+        _atualizarRecentesDoDepartamento();
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    if (!_semConexao) {
+      await _sincronizarAgora(silencioso: true);
+    }
   }
 }

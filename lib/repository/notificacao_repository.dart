@@ -4,7 +4,7 @@ import '../model/fila_sincronizacao.dart';
 import '../model/notificacao.dart';
 import 'fila_sincronizacao_repository.dart';
 
-/// Repository da tabela `notificacao` (central de avisos, contador de não lidas e leitura offline).
+/// Repositório da tabela `notificacao` (central de avisos, contador de não lidas e leitura offline).
 class NotificacaoRepository {
   final NotificacaoDAO _dao = NotificacaoDAO();
   final FilaSincronizacaoRepository _filaRepository =
@@ -32,7 +32,7 @@ class NotificacaoRepository {
   Future<void> marcarTodasComoLidas({DateTime? dataLeitura}) =>
       _dao.marcarTodasComoLidas(dataLeitura: dataLeitura);
 
-  /// Sincroniza notificações da API (`GET /api/notificacoes`) com fallback no SQLite.
+  /// Sincroniza notificações da API (`GET /api/notificacoes`) usando o SQLite quando não há conexão.
   Future<List<Notificacao>> sincronizar({
     required AuthApiClient api,
     required bool usarBancoLocal,
@@ -59,7 +59,7 @@ class NotificacaoRepository {
         var posicao = 0;
         for (final item in rawList) {
           if (item is Map<String, dynamic>) {
-            final recebida = Notificacao.fromMap(item);
+            final recebida = Notificacao.fromMap(item); // Converte item recebido da API
             final temDataReal =
                 item['data'] != null || item['criado_em'] != null;
             notificacoes.add(
@@ -73,7 +73,7 @@ class NotificacaoRepository {
                       lida: recebida.lida,
                       data:
                           datasExistentes[recebida.id] ??
-                          agora.subtract(Duration(seconds: posicao)),
+                          agora.subtract(Duration(seconds: posicao)), // Mantém ordenação temporal quando a API omite a data
                       dataLeitura: recebida.dataLeitura,
                       referenciaTipo: recebida.referenciaTipo,
                       referenciaId: recebida.referenciaId,
@@ -86,19 +86,19 @@ class NotificacaoRepository {
       }
       if (usarBancoLocal) {
         try {
-          await salvarLista(notificacoes);
+          await salvarLista(notificacoes); // Atualiza cache local de notificações
         } catch (_) {}
       }
       return notificacoes;
     } on AuthApiException catch (e) {
       if (e.semConexao && usarBancoLocal) {
-        return listar();
+        return listar(); // Retorna cache local quando não há conexão
       }
       rethrow;
     }
   }
 
-  /// Marca uma notificação como lida na API ou enfileira a leitura offline na fila FIFO.
+  /// Marca uma notificação como lida na API ou enfileira a leitura offline na fila de envio.
   Future<void> registrarLeitura({
     required AuthApiClient api,
     required bool usarBancoLocal,
@@ -107,17 +107,17 @@ class NotificacaoRepository {
   }) async {
     if (modoTesteOffline) return;
 
-    // Atualiza primeiro no SQLite para refletir imediatamente no contador da tela mesmo offline.
+    // Atualiza primeiro no SQLite para refletir imediatamente no contador da tela mesmo sem rede.
     if (usarBancoLocal) {
       try {
-        await marcarComoLida(id);
+        await marcarComoLida(id); // Marca como lida no aparelho antes de avisar o servidor
       } catch (_) {}
     }
 
     try {
-      await api.post('/notificacoes/$id/lida');
+      await api.post('/notificacoes/$id/lida'); // Confirma leitura no servidor
     } on AuthApiException catch (e) {
-      // Se estiver offline, enfileira a confirmação de leitura para envio posterior.
+      // Se estiver sem conexão, enfileira a confirmação de leitura para envio posterior.
       if (e.semConexao && usarBancoLocal) {
         await _filaRepository.enfileirar(
           FilaSincronizacao(
@@ -133,7 +133,7 @@ class NotificacaoRepository {
     }
   }
 
-  /// Marca todas as notificações como lidas na API ou enfileira na fila FIFO.
+  /// Marca todas as notificações como lidas na API ou enfileira na fila de envio.
   Future<void> registrarLeituraDeTodas({
     required AuthApiClient api,
     required bool usarBancoLocal,
@@ -141,7 +141,7 @@ class NotificacaoRepository {
   }) async {
     if (modoTesteOffline) return;
 
-    // Marca todas no banco local antes de tentar a API para manter feedback instantâneo.
+    // Marca todas no banco local antes de tentar a API para manter resposta imediata na tela.
     if (usarBancoLocal) {
       try {
         await marcarTodasComoLidas();
@@ -149,9 +149,10 @@ class NotificacaoRepository {
     }
 
     try {
+      // Envia confirmação em lote para o servidor.
       await api.post('/notificacoes/marcar-todas');
     } on AuthApiException catch (e) {
-      // Sem internet, agenda a marcação em lote na fila FIFO.
+      // Sem internet, agenda a marcação em lote na fila de envio.
       if (e.semConexao && usarBancoLocal) {
         await _filaRepository.enfileirar(
           FilaSincronizacao(

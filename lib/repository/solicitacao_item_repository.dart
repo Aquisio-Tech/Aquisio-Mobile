@@ -4,12 +4,12 @@ import '../data/dao/solicitacao_item_dao.dart';
 import '../model/produto.dart';
 import '../model/solicitacao_item.dart';
 
-/// Repository da tabela `solicitacao_item` (itens da solicitação, vínculo com produto e travas de status).
+/// Repositório da tabela `solicitacao_item` (itens da solicitação, vínculo com produto e regras de status).
 class SolicitacaoItemRepository {
   final SolicitacaoItemDAO _dao = SolicitacaoItemDAO();
   final ProdutoDAO _produtoDao = ProdutoDAO();
 
-  /// Lista os itens de uma solicitação acoplando os dados do `Produto` local.
+  /// Lista os itens de uma solicitação associando os dados do `Produto` local.
   Future<List<SolicitacaoItem>> listarPorSolicitacao(
     int solicitacaoIdLocal, {
     bool incluirCancelados = true,
@@ -21,6 +21,7 @@ class SolicitacaoItemRepository {
     );
     if (itens.isEmpty) return const [];
 
+    // Reaproveita o mapa de produtos já carregado ou busca inclusive inativos para exibir o histórico.
     final mapaProdutos =
         produtosPorId ??
         {for (final p in await _produtoDao.pesquisar(apenasAtivos: false)) p.id: p};
@@ -56,7 +57,7 @@ class SolicitacaoItemRepository {
         whereArgs: [solicitacaoIdLocal],
       );
       final salvos = <SolicitacaoItem>[];
-      // Recria os itens sequencialmente em transação para manter a numeração consistente.
+      // Recria os itens em sequência na transação para manter a numeração consistente.
       for (var i = 0; i < itens.length; i++) {
         final item = itens[i];
         final numeroItem = item.numeroItem > 0 ? item.numeroItem : i + 1;
@@ -70,6 +71,7 @@ class SolicitacaoItemRepository {
           status: item.status,
           produto: item.produto,
         );
+        // Remove `id_local` para o SQLite gerar nova chave automática.
         final mapa = Map<String, dynamic>.from(novo.toMap())..remove('id_local');
         final idItem = await txn.insert('solicitacao_item', mapa);
         salvos.add(

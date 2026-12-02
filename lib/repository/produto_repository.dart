@@ -5,7 +5,7 @@ import '../model/categoria.dart';
 import '../model/produto.dart';
 import '../data/catalogo_produtos_padrao.dart';
 
-/// Repository da tabela `produto` (catálogo offline, filtro por categoria e recentes).
+/// Repositório da tabela `produto` (catálogo offline, filtro por categoria e recentes).
 class ProdutoRepository {
   final ProdutoDAO _dao = ProdutoDAO();
   final CategoriaDAO _categoriaDao = CategoriaDAO();
@@ -37,7 +37,7 @@ class ProdutoRepository {
   Future<void> salvarLista(List<Produto> produtos) =>
       _dao.salvarCatalogo(produtos);
 
-  /// Consulta produtos na API (`GET /api/produtos?per_page=all`) com fallback no SQLite.
+  /// Consulta produtos na API (`GET /api/produtos?per_page=all`) usando o SQLite quando não há conexão.
   Future<List<Produto>> sincronizar({
     required AuthApiClient api,
     required bool usarBancoLocal,
@@ -51,12 +51,12 @@ class ProdutoRepository {
 
     final query = <String, String>{
       'per_page': 'all',
-      if (busca != null && busca.trim().isNotEmpty) 'search': busca.trim(),
+      if (busca != null && busca.trim().isNotEmpty) 'search': busca.trim(), // Filtro de texto enviado ao servidor
       if (categoriaId != null) 'categoria_id': categoriaId.toString(),
     };
 
     try {
-      final json = await api.get('/produtos', queryParameters: query);
+      final json = await api.get('/produtos', queryParameters: query); // Consulta catálogo completo ou filtrado
       final rawList = json['data'];
       final produtos = <Produto>[];
       if (rawList is List) {
@@ -80,10 +80,11 @@ class ProdutoRepository {
       return produtos;
     } on AuthApiException catch (e) {
       if (e.semConexao && usarBancoLocal) {
-        // Sem conexão, carrega inclusive produtos inativos para manter histórico/repetição íntegros.
+        // Sem conexão, carrega inclusive produtos inativos para manter o histórico e repetição de pedidos íntegros.
         final todosLocais = await listar(apenasAtivos: false);
         if (todosLocais.isNotEmpty) {
           CatalogoProdutosPadrao.atualizarCache(produtos: todosLocais);
+          // Após atualizar o cache completo em memória, retorna apenas os ativos filtrados para seleção.
           return await listar(busca: busca, categoriaId: categoriaId);
         }
       }
@@ -94,6 +95,7 @@ class ProdutoRepository {
   /// Limpa o catálogo local de produtos.
   Future<void> limpar() => _dao.limpar();
 
+  // Associa o objeto Categoria aos produtos em memória usando mapa por ID para evitar consultas repetidas ao banco.
   Future<List<Produto>> _anexarCategorias(List<Produto> produtos) async {
     if (produtos.isEmpty) return const [];
     final categorias = await _categoriaDao.listarTodas();

@@ -84,7 +84,7 @@ class AuthRepository {
     }
 
     final respostaLogin = await _api.post(
-      '/auth/login',
+      '/auth/login', // Autentica usuário e senha e retorna o token de acesso e o perfil
       body: {
         'email': emailNormalizado,
         'senha': senha,
@@ -105,7 +105,7 @@ class AuthRepository {
     if (token != null && token.isNotEmpty) {
       try {
         final respostaContextos = await _api.get(
-          '/auth/contextos',
+          '/auth/contextos', // Carrega empresas e estabelecimentos disponíveis
           token: token,
         );
         final extraido = _extrairContextos(
@@ -117,11 +117,11 @@ class AuthRepository {
         estabIdContexto = extraido.estabelecimentoId ?? estabIdContexto;
         estabNomeContexto = extraido.estabelecimentoNome ?? estabNomeContexto;
       } catch (_) {
-        // Caso o usuário ainda não possua contexto configurado, segue com a sessão base.
+        // Caso o usuário ainda não possua unidade configurada, segue com a sessão base.
       }
     }
 
-    // Quando o usuário possui apenas uma unidade, define-a automaticamente como contexto inicial.
+    // Quando o usuário possui apenas uma unidade, define-a automaticamente como inicial.
     if (estabelecimentos.length == 1) {
       final unico = estabelecimentos.first;
       estabIdContexto = unico.id;
@@ -143,7 +143,7 @@ class AuthRepository {
       ultimaSincronizacao: sessaoBase.ultimaSincronizacao ?? DateTime.now(),
     );
 
-    // Persiste token em memória/disco (se "Lembrar-me") e grava cópia na tabela sessao do SQLite.
+    // Salva o token em memória/disco (se "Lembrar-me") e grava cópia na tabela sessao do SQLite.
     await _storage.salvar(
       token: token,
       sessao: sessaoFinal,
@@ -159,7 +159,7 @@ class AuthRepository {
   }
 
   /// Registra o estabelecimento ativo na API (`POST /api/auth/contexto`) e atualiza a sessão local.
-  Future<Sessao> selecionarEstabelecimento({
+  Future<Sessao> selecionarEstabelecimento({ // Atualiza a unidade ativa na API e na sessão local
     required Sessao sessao,
     required OpcaoEstabelecimento estabelecimento,
   }) async {
@@ -179,7 +179,7 @@ class AuthRepository {
           },
         );
       } catch (_) {
-        // Os cabeçalhos X-Empresa-Id e X-Estabelecimento-Id continuam garantindo o escopo por requisição.
+        // Os cabeçalhos X-Empresa-Id e X-Estabelecimento-Id continuam garantindo a unidade em cada requisição.
       }
     }
 
@@ -258,7 +258,7 @@ class AuthRepository {
     );
   }
 
-  /// Restaura a sessão ativa apenas se houver token Bearer válido salvo no aparelho.
+  /// Restaura a sessão ativa apenas se houver token de acesso válido salvo no aparelho.
   Future<Sessao?> restaurarSessaoAtiva() async {
     return _storage.restaurarSessaoSalva();
   }
@@ -273,6 +273,7 @@ class AuthRepository {
 
   /// Revoga o token ativo no servidor (`POST /api/auth/logout`) e limpa os dados locais.
   Future<void> logout() async {
+    // Tenta invalidar o token no servidor, mas sempre limpa os dados locais mesmo sem rede.
     if (!_modoTesteOffline &&
         _storage.token != null &&
         _storage.token!.isNotEmpty) {
@@ -280,8 +281,10 @@ class AuthRepository {
         await _api.post('/auth/logout');
       } catch (_) {}
     }
+    // Limpa o cache em memória, cancela inscrições de notificações push e apaga token e SQLite.
     CatalogoProdutosPadrao.limparCache();
     await NotificacaoSistemaService.instance.encerrarSessaoUsuario();
+    // Remove armazenamento seguro, registro da tabela `sessao` e demais dados locais.
     await _storage.limpar();
     try {
       await _sessaoRepository?.limpar();
@@ -291,9 +294,10 @@ class AuthRepository {
     } catch (_) {}
   }
 
-  /// Salva cópia da sessão na tabela `sessao` do SQLite ignorando falhas em ambiente de teste.
+  /// Salva cópia local da sessão na tabela `sessao` do SQLite ignorando falhas em ambiente de teste.
   Future<void> _persistirSessaoLocal(Sessao sessao) async {
     try {
+      // Salva cópia local da sessão no banco para restauração e envio nos cabeçalhos HTTP.
       await _sessaoRepository?.salvar(sessao);
     } catch (_) {}
   }
@@ -310,25 +314,30 @@ class AuthRepository {
     ).estabelecimentos;
   }
 
+  // Resolve a empresa ativa e a lista de estabelecimentos a partir de `/auth/contextos`.
   static _ContextoExtraido _extrairContextos(
     Map<String, dynamic> json, {
     int? empresaIdPreferencial,
   }) {
+    // Extrai a lista de empresas autorizadas (`data`) e o bloco `contexto` atual.
     final empresasRaw = json['data'];
     final contextoRaw = json['contexto'];
     final contexto = contextoRaw is Map<String, dynamic> ? contextoRaw : null;
 
+    // Prioriza a empresa devolvida no contexto do servidor; se ausente, usa a preferência local.
     int? empresaId = _lerInt(contexto?['empresa_id']) ?? empresaIdPreferencial;
     final estabContexto = contexto?['estabelecimento'];
     int? estabId = _lerInt(contexto?['estabelecimento_id']);
     String? estabNome;
 
+    // Quando o objeto `estabelecimento` vem preenchido, obtém o ID e o nome formatado.
     if (estabContexto is Map<String, dynamic>) {
       final op = OpcaoEstabelecimento.fromMap(estabContexto);
       estabId ??= op.id;
       estabNome = op.nomeFormatado;
     }
 
+    // Localiza a empresa ativa dentro das empresas acessíveis ao usuário e extrai suas unidades.
     final listaEstab = <OpcaoEstabelecimento>[];
     if (empresasRaw is List && empresasRaw.isNotEmpty) {
       Map<String, dynamic>? empresaEscolhida;
@@ -339,6 +348,7 @@ class AuthRepository {
             empresaEscolhida = item;
             break;
           }
+          // Usa a primeira empresa disponível se `empresaId` ainda não estiver definido.
           empresaEscolhida ??= item;
         }
       }
@@ -346,6 +356,7 @@ class AuthRepository {
       if (empresaEscolhida != null) {
         empresaId ??= _lerInt(empresaEscolhida['id']);
         final rawEstabs = empresaEscolhida['estabelecimentos'];
+        // Converte cada estabelecimento permitido da empresa em `OpcaoEstabelecimento`.
         if (rawEstabs is List) {
           for (final item in rawEstabs) {
             if (item is Map<String, dynamic>) {
@@ -364,12 +375,14 @@ class AuthRepository {
     );
   }
 
+  /// Converte valores numéricos ou em texto do JSON para `int?`.
   static int? _lerInt(Object? valor) {
     if (valor == null) return null;
     return int.tryParse(valor.toString());
   }
 }
 
+/// Resultado interno da leitura de `/auth/contextos` com unidade ativa e estabelecimentos permitidos.
 class _ContextoExtraido {
   final int? empresaId;
   final int? estabelecimentoId;

@@ -12,7 +12,7 @@ import '../data/catalogo_produtos_padrao.dart';
 import 'fila_sincronizacao_repository.dart';
 import 'solicitacao_item_repository.dart';
 
-/// Repository da tabela `solicitacao` (criação/edição online e offline, autorização e cancelamento).
+/// Repositório da tabela `solicitacao` (criação e edição online e offline, autorização e cancelamento).
 class SolicitacaoRepository {
   final SolicitacaoDAO _dao = SolicitacaoDAO();
   final ProdutoDAO _produtoDao = ProdutoDAO();
@@ -121,7 +121,7 @@ class SolicitacaoRepository {
           dataAutorizacao: item.dataAutorizacao,
           autorizadoPor: item.autorizadoPor,
           motivoCancelamento: item.motivoCancelamento,
-          situacaoEnvio: 'sincronizado',
+          situacaoEnvio: 'sincronizado', // Marca dados principais vindos do servidor como sincronizados
           itens: item.itens,
         );
         final mapaCapa = Map<String, dynamic>.from(solicitacao.toMap())
@@ -133,7 +133,7 @@ class SolicitacaoRepository {
         );
         for (var i = 0; i < item.itens.length; i++) {
           final it = item.itens[i];
-          final numeroItem = it.numeroItem > 0 ? it.numeroItem : i + 1;
+          final numeroItem = it.numeroItem > 0 ? it.numeroItem : i + 1; // Garante numeração sequencial dos itens
           final mapaItem = Map<String, dynamic>.from(
             SolicitacaoItem(
               solicitacaoId: idLocal,
@@ -146,7 +146,7 @@ class SolicitacaoRepository {
               produto: it.produto,
             ).toMap(),
           )..remove('id_local');
-          batchItens.insert('solicitacao_item', mapaItem);
+          batchItens.insert('solicitacao_item', mapaItem); // Agenda inserção do item em lote no SQLite
         }
       }
       await batchItens.commit(noResult: true);
@@ -163,7 +163,7 @@ class SolicitacaoRepository {
         ? List<Solicitacao>.from(solicitacoes)
         : solicitacoes
               .where((s) => s.departamentoId == departamentoId)
-              .toList();
+              .toList(); // Filtra solicitações pelo departamento selecionado
 
     doDepto.sort((a, b) {
       final porData = b.dataAbertura.compareTo(a.dataAbertura);
@@ -171,14 +171,14 @@ class SolicitacaoRepository {
       final idA = a.numero ?? a.idServidor ?? a.idLocal ?? 0;
       final idB = b.numero ?? b.idServidor ?? b.idLocal ?? 0;
       return idB.compareTo(idA);
-    });
+    }); // Ordena da solicitação mais recente para a mais antiga
 
     final ids = <int>[];
     for (final sol in doDepto) {
       if (sol.status == 'cancelado') continue;
       for (final item in sol.itens) {
         if (item.status == 'cancelado') continue;
-        if (!ids.contains(item.produtoId)) {
+        if (!ids.contains(item.produtoId)) { // Ignora cancelados e coleta IDs únicos até o limite
           ids.add(item.produtoId);
           if (ids.length >= limite) return ids;
         }
@@ -187,7 +187,7 @@ class SolicitacaoRepository {
     return ids;
   }
 
-  /// Sincroniza a lista de solicitações da API (`GET /api/solicitacoes?per_page=all`) com fallback no SQLite.
+  /// Sincroniza a lista de solicitações da API (`GET /api/solicitacoes?per_page=all`) usando o SQLite quando não há conexão.
   Future<List<Solicitacao>> sincronizar({
     required AuthApiClient api,
     required bool usarBancoLocal,
@@ -197,7 +197,7 @@ class SolicitacaoRepository {
     if (modoTesteOffline) return const [];
 
     try {
-      // 1. Baixa todas as solicitações visíveis para o perfil/departamento na API.
+      // 1. Baixa todas as solicitações visíveis para o perfil ou departamento na API.
       final json = await api.get(
         '/solicitacoes',
         queryParameters: const {'per_page': 'all'},
@@ -259,24 +259,24 @@ class SolicitacaoRepository {
     }
   }
 
-  /// Cria uma solicitação na API ou salva como `aguardando_envio` na fila FIFO quando offline.
+  /// Cria uma solicitação na API ou salva como `aguardando_envio` na fila de envio quando offline.
   Future<Solicitacao> criar({
     required AuthApiClient api,
     required bool usarBancoLocal,
     required Solicitacao solicitacao,
-    int? usuarioSolicitanteId,
+    int? usuarioSolicitanteId, bool offlineDireto = false,
   }) async {
-    final payload = solicitacao.toApiMap(
+    final payload = solicitacao.toApiMap( // Monta os dados enviados no formato esperado pelo servidor
       usuarioSolicitanteId: usuarioSolicitanteId,
     );
 
-    try {
-      final json = await api.post('/solicitacoes', body: payload);
+    try { if (offlineDireto && usarBancoLocal) throw const AuthApiException(message: 'Sem conexão com o servidor.', semConexao: true);
+      final json = await api.post('/solicitacoes', body: payload); // Tenta envio imediato ao servidor
       final data = extrairMapaSolicitacao(json);
       final mesclada = mesclarSolicitacaoConfirmada(
         confirmada: data != null ? Solicitacao.fromMap(data) : solicitacao,
         rascunho: solicitacao,
-      );
+        );
       if (usarBancoLocal) {
         final salva = await salvar(mesclada);
         // Remove eventual operação pendente na fila para evitar reenvio duplicado.
@@ -292,34 +292,34 @@ class SolicitacaoRepository {
       return mesclada;
     } on AuthApiException catch (e) {
       if (!e.semConexao || !usarBancoLocal) rethrow;
-
+      // Evita colisão de idLocal com solicitações já sincronizadas no SQLite.
+      final idSeguro = await _resolverIdLocalParaCriacaoOffline(solicitacao.idLocal);
       final salvaLocal = await salvar(
         Solicitacao(
-          idLocal: solicitacao.idLocal,
+          idLocal: idSeguro,
           departamentoId: solicitacao.departamentoId,
           solicitanteId: solicitacao.solicitanteId,
           solicitanteNome: solicitacao.solicitanteNome,
           justificativa: solicitacao.justificativa,
           status: solicitacao.status,
           dataAbertura: solicitacao.dataAbertura,
-          situacaoEnvio: 'aguardando_envio',
+          situacaoEnvio: 'aguardando_envio', // Marca rascunho como pendente para envio automático ao reconectar
           itens: solicitacao.itens,
         ),
       );
-      await _filaRepository.enfileirar(
-        FilaSincronizacao(
-          operacao: 'criar',
-          entidade: 'solicitacao',
-          registroId: salvaLocal.idLocal!,
-          dados: payload,
-          criadoEm: DateTime.now(),
-        ),
+      // Atualiza a fila sem duplicar a criação ao editar o rascunho ainda offline.
+      await _substituirCriacaoNaFila(
+        salvaLocal.idLocal!,
+        payload,
       );
       return salvaLocal;
     }
   }
 
   /// Atualiza uma solicitação na API (`PUT /api/solicitacoes/{id}`) ou enfileira offline.
+  ///
+  /// Quando está sem conexão (ou com envio direto offline ativado), salva o rascunho
+  /// no banco local e registra a operação na fila para envio na reconexão.
   Future<Solicitacao> atualizarRemotoOuEnfileirar({
     required AuthApiClient api,
     required bool usarBancoLocal,
@@ -327,17 +327,28 @@ class SolicitacaoRepository {
     required Map<String, dynamic> payload,
     Solicitacao? rascunho,
     String? motivoCancelamento,
+    bool offlineDireto = false,
   }) async {
     try {
+      // Evita esperar o tempo limite da requisição quando a tela já detectou falta de rede.
+      if (offlineDireto && usarBancoLocal && rascunho != null) {
+        throw const AuthApiException(
+          message: 'Sem conexão com o servidor.',
+          semConexao: true,
+        );
+      }
+      // Envia atualização ou cancelamento diretamente quando há conexão.
       final json = await api.put('/solicitacoes/$idServidor', body: payload);
       final data = extrairMapaSolicitacao(json);
       if (data != null || rascunho != null) {
+        // Consolida os dados confirmados pelo servidor preservando informações locais do rascunho.
         final mesclada = mesclarSolicitacaoConfirmada(
           confirmada: data != null ? Solicitacao.fromMap(data) : rascunho!,
           rascunho: rascunho,
           motivoCancelamento: motivoCancelamento,
         );
         if (usarBancoLocal) {
+          // Salva a versão confirmada e remove eventual pendência da fila de envio.
           final salva = await salvar(mesclada);
           final idLocal = salva.idLocal ?? rascunho?.idLocal;
           if (idLocal != null) {
@@ -354,8 +365,10 @@ class SolicitacaoRepository {
         message: 'Resposta inválida ao atualizar solicitação.',
       );
     } on AuthApiException catch (e) {
+      // Sem rede, salva o rascunho atualizado no SQLite e agenda `atualizar` ou `cancelar` na fila de envio.
       if (!e.semConexao || !usarBancoLocal || rascunho == null) rethrow;
 
+      // Marca o rascunho como pendente e aplica o cancelamento local imediato quando aplicável.
       final rascunhoOffline = Solicitacao(
         idLocal: rascunho.idLocal,
         idServidor: rascunho.idServidor ?? idServidor,
@@ -373,6 +386,7 @@ class SolicitacaoRepository {
         itens: rascunho.itens,
       );
       final salvaLocal = await salvar(rascunhoOffline);
+      // Registra a operação `cancelar` ou `atualizar` na fila para envio ao reconectar.
       await _filaRepository.enfileirar(
         FilaSincronizacao(
           operacao: motivoCancelamento != null ? 'cancelar' : 'atualizar',
@@ -386,6 +400,34 @@ class SolicitacaoRepository {
     }
   }
 
+  /// Reutiliza `idLocal` apenas quando ele já pertence a um rascunho offline
+  /// (`idServidor == null`), evitando sobrescrever registros já sincronizados.
+  Future<int?> _resolverIdLocalParaCriacaoOffline(int? idLocal) async {
+    if (idLocal == null) return null;
+    final existente = await _dao.buscarPorIdLocal(idLocal);
+    if (existente != null && existente.idServidor == null) {
+      return idLocal;
+    }
+    return null;
+  }
+
+  /// Remove eventual `criar` anterior do mesmo `idLocal` e enfileira os dados atualizados.
+  Future<void> _substituirCriacaoNaFila(
+    int idLocal,
+    Map<String, dynamic> payload,
+  ) async {
+    await _filaRepository.removerPorEntidadeERegistro('solicitacao', idLocal);
+    await _filaRepository.enfileirar(
+      FilaSincronizacao(
+        operacao: 'criar',
+        entidade: 'solicitacao',
+        registroId: idLocal,
+        dados: payload,
+        criadoEm: DateTime.now(),
+      ),
+    );
+  }
+
   /// Cancela uma solicitação aberta (online ou local, cancelando também todos os seus itens).
   Future<Solicitacao> cancelar({
     required AuthApiClient api,
@@ -395,9 +437,10 @@ class SolicitacaoRepository {
   }) async {
     final idServidor = solicitacao.idServidor;
     // Se a solicitação nunca chegou ao servidor (criada offline), cancela apenas no aparelho
-    // e remove a operação `criar` da fila para que não seja enviada na reconexão.
+    // e remove a operação `criar` da fila para que não seja enviada ao reconectar.
     if (idServidor == null) {
       if (usarBancoLocal && solicitacao.idLocal != null) {
+        // Cancela todos os itens locais da solicitação antes de atualizar os dados principais.
         await _itemRepository.cancelarTodosDaSolicitacao(solicitacao.idLocal!);
         final canceladaLocal = Solicitacao(
           idLocal: solicitacao.idLocal,
@@ -412,6 +455,7 @@ class SolicitacaoRepository {
           itens: _marcarItensCancelados(solicitacao.itens),
         );
         final salva = await salvar(canceladaLocal);
+        // Descarta criação pendente na fila pois o registro foi cancelado antes de subir.
         await _filaRepository.removerPorEntidadeERegistro(
           'solicitacao',
           solicitacao.idLocal!,
@@ -424,7 +468,7 @@ class SolicitacaoRepository {
     }
 
     // Caso já exista no servidor, envia PUT /solicitacoes/{id} com status 'cancelado'
-    // e o motivo obrigatório (ou enfileira na fila FIFO se estiver sem rede).
+    // e o motivo obrigatório (ou coloca na fila de envio se estiver sem rede).
     final confirmada = await atualizarRemotoOuEnfileirar(
       api: api,
       usarBancoLocal: usarBancoLocal,
@@ -434,6 +478,7 @@ class SolicitacaoRepository {
       motivoCancelamento: motivo,
     );
 
+    // Garante que o modelo retornado e salvo reflita status `cancelado` nos dados principais e nos itens.
     final resultado = Solicitacao(
       idLocal: confirmada.idLocal,
       idServidor: confirmada.idServidor,
@@ -450,6 +495,7 @@ class SolicitacaoRepository {
       situacaoEnvio: confirmada.situacaoEnvio,
       itens: _marcarItensCancelados(confirmada.itens),
     );
+    // Salva o estado final cancelado (incluindo itens) no cache local.
     if (usarBancoLocal && resultado.idLocal != null) {
       return salvar(resultado);
     }
@@ -467,6 +513,7 @@ class SolicitacaoRepository {
   }
 
   /// Extrai o objeto da solicitação de respostas variadas da API (`data`, `solicitacao` ou raiz).
+  // Aceita diferentes formatos de resposta JSON entre os endpoints de criação e atualização.
   static Map<String, dynamic>? extrairMapaSolicitacao(
     Map<String, dynamic> json,
   ) {
@@ -483,20 +530,24 @@ class SolicitacaoRepository {
   }
 
   /// Mescla os dados confirmados pelo servidor com os produtos e justificativa do rascunho local.
+  // Preserva `idLocal` e dados dos produtos já carregados quando o retorno da API vem resumido.
   static Solicitacao mesclarSolicitacaoConfirmada({
     required Solicitacao confirmada,
     Solicitacao? rascunho,
     String? motivoCancelamento,
   }) {
+    // Indexa objetos `Produto` já resolvidos no rascunho para completar itens resumidos da API.
     final produtosRascunho = {
       for (final item in rascunho?.itens ?? const <SolicitacaoItem>[])
         if (item.produto != null) item.produtoId: item.produto!,
     };
 
+    // Mantém os itens do rascunho caso o servidor não devolva a lista completa.
     final itensBase = confirmada.itens.isNotEmpty
         ? confirmada.itens
         : (rascunho?.itens ?? const <SolicitacaoItem>[]);
 
+    // Reassocia o objeto `Produto` aos itens vindos apenas com `produtoId`.
     final itensMesclados = [
       for (final item in itensBase)
         item.produto != null
@@ -514,6 +565,7 @@ class SolicitacaoRepository {
               ),
     ];
 
+    // Consolida os dados principais confirmados preservando `idLocal`, solicitante e motivo de cancelamento.
     return Solicitacao(
       idLocal: rascunho?.idLocal ?? confirmada.idLocal,
       idServidor: confirmada.idServidor ?? rascunho?.idServidor,
@@ -526,6 +578,7 @@ class SolicitacaoRepository {
       justificativa: confirmada.justificativa.isNotEmpty
           ? confirmada.justificativa
           : (rascunho?.justificativa ?? ''),
+      // Mantém status e datas do servidor, usando os dados locais para motivo e situação sincronizada quando faltarem.
       status: confirmada.status,
       dataAbertura: confirmada.dataAbertura,
       dataAutorizacao: confirmada.dataAutorizacao,
@@ -539,11 +592,14 @@ class SolicitacaoRepository {
     );
   }
 
+  /// Preenche a lista de solicitações anexando seus itens e produtos do catálogo local.
   Future<List<Solicitacao>> _anexarItens(List<Solicitacao> capas) async {
     if (capas.isEmpty) return const [];
+    // Carrega todo o catálogo local (incluindo inativos) em mapa por ID para evitar consultas repetidas.
     final produtos = await _produtoDao.pesquisar(apenasAtivos: false);
     final produtosPorId = <int, Produto>{for (final p in produtos) p.id: p};
     final resultado = <Solicitacao>[];
+    // Para cada solicitação salva, busca seus itens no SQLite e monta a cópia completa.
     for (final capa in capas) {
       final itens = capa.idLocal != null
           ? await _itemRepository.listarPorSolicitacao(
@@ -556,6 +612,7 @@ class SolicitacaoRepository {
     return resultado;
   }
 
+  /// Clona a solicitação associando o `idLocal` gerado pelo SQLite na inserção.
   Solicitacao _copiarComIdLocal(Solicitacao s, int idLocal) {
     return Solicitacao(
       idLocal: idLocal,
@@ -575,6 +632,7 @@ class SolicitacaoRepository {
     );
   }
 
+  /// Clona a solicitação substituindo apenas a lista de itens completos.
   Solicitacao _copiarComItens(Solicitacao s, List<SolicitacaoItem> itens) {
     return Solicitacao(
       idLocal: s.idLocal,
@@ -594,8 +652,9 @@ class SolicitacaoRepository {
     );
   }
 
-  /// Cria cópias dos itens com `status = 'cancelado'` após cancelamento offline da capa.
+  /// Cria cópias dos itens com `status = 'cancelado'` após cancelamento offline dos dados principais da solicitação.
   List<SolicitacaoItem> _marcarItensCancelados(List<SolicitacaoItem> itens) {
+    // Propaga o status `cancelado` dos dados principais da solicitação para cada item mantendo produto e quantidades originais.
     return [
       for (final item in itens)
         SolicitacaoItem(

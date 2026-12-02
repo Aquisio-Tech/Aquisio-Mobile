@@ -9,7 +9,7 @@ import '../model/ordem_compra_item.dart';
 import '../model/produto.dart';
 import 'ordem_compra_item_repository.dart';
 
-/// Repository da tabela `ordem_compra` (consulta, cache SQLite e autorização pelo gerente de compras).
+/// Repositório da tabela `ordem_compra` (consulta, cache SQLite e autorização pelo gerente de compras).
 class OrdemCompraRepository {
   final OrdemCompraDAO _dao = OrdemCompraDAO();
   final ProdutoDAO _produtoDao = ProdutoDAO();
@@ -52,7 +52,7 @@ class OrdemCompraRepository {
         batch.insert(
           'ordem_compra',
           ordem.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
+          conflictAlgorithm: ConflictAlgorithm.replace, // Grava dados principais da ordem no lote
         );
         for (final item in ordem.itens) {
           batch.insert(
@@ -69,7 +69,7 @@ class OrdemCompraRepository {
               status: item.status,
               produto: item.produto,
             ).toMap(),
-            conflictAlgorithm: ConflictAlgorithm.replace,
+            conflictAlgorithm: ConflictAlgorithm.replace, // Grava item vinculado da ordem no lote
           );
         }
       }
@@ -77,7 +77,7 @@ class OrdemCompraRepository {
     });
   }
 
-  /// Sincroniza as ordens de compra da API (`GET /api/ordens-compra?per_page=all`) com fallback no SQLite.
+  /// Sincroniza as ordens de compra da API (`GET /api/ordens-compra?per_page=all`) usando o SQLite quando não há conexão.
   Future<List<OrdemCompra>> sincronizar({
     required AuthApiClient api,
     required bool usarBancoLocal,
@@ -95,18 +95,18 @@ class OrdemCompraRepository {
       if (rawList is List) {
         for (final item in rawList) {
           if (item is Map<String, dynamic>) {
-            ordens.add(OrdemCompra.fromMap(item));
+            ordens.add(OrdemCompra.fromMap(item)); // Converte cada ordem recebida da API
           }
         }
       }
       if (usarBancoLocal) {
         try {
-          await salvarLista(ordens);
+          await salvarLista(ordens); // Atualiza cache local de ordens
         } catch (_) {}
       }
       return ordens;
     } on AuthApiException catch (e) {
-      // Sem conexão, devolve o cache local de ordens do SQLite.
+      // Sem conexão, devolve as ordens salvas no banco local.
       if (e.semConexao && usarBancoLocal) {
         return listar();
       }
@@ -123,7 +123,7 @@ class OrdemCompraRepository {
     int? aprovadorId,
   }) async {
     final agora = novoStatus == 'autorizado' ? DateTime.now() : null;
-    // Usa `ordem.id` (chave do servidor) na rota; decisões de OC não entram na fila offline.
+    // Usa `ordem.id` (chave do servidor) na rota; decisões de ordem de compra exigem conexão e não entram na fila offline.
     final json = await api.put(
       '/ordens-compra/${ordem.id}',
       body: {
@@ -132,6 +132,7 @@ class OrdemCompraRepository {
         'data_autorizacao': agora?.toIso8601String(),
       },
     );
+    // Quando a API responde sem o campo `data`, monta a cópia local atualizada com o novo status.
     final data = json['data'];
     final atualizada = data is Map<String, dynamic>
         ? OrdemCompra.fromMap(data)
@@ -149,6 +150,7 @@ class OrdemCompraRepository {
           );
 
     if (usarBancoLocal) {
+      // Atualiza a autorização no banco local para manter a listagem offline em dia.
       try {
         await _dao.atualizarAutorizacao(
           ordem.id,
@@ -166,6 +168,7 @@ class OrdemCompraRepository {
     await _dao.limpar();
   }
 
+  // Carrega o catálogo de produtos uma única vez (incluindo inativos) para completar os itens das ordens.
   Future<List<OrdemCompra>> _anexarItens(List<OrdemCompra> capas) async {
     if (capas.isEmpty) return const [];
     final produtos = await _produtoDao.pesquisar(apenasAtivos: false);
@@ -182,6 +185,7 @@ class OrdemCompraRepository {
     return resultado;
   }
 
+  // Cria cópia da ordem de compra associando a lista de itens completos.
   OrdemCompra _copiarComItens(OrdemCompra c, List<dynamic> itens) {
     return OrdemCompra(
       id: c.id,

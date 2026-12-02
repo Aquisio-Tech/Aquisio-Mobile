@@ -6,12 +6,12 @@ import '../data/dao/produto_dao.dart';
 import '../model/ordem_compra_item.dart';
 import '../model/produto.dart';
 
-/// Repository da tabela `ordem_compra_item` (itens da ordem de compra e cálculo de subtotal).
+/// Repositório da tabela `ordem_compra_item` (itens da ordem de compra e cálculo de subtotal).
 class OrdemCompraItemRepository {
   final OrdemCompraItemDAO _dao = OrdemCompraItemDAO();
   final ProdutoDAO _produtoDao = ProdutoDAO();
 
-  /// Lista os itens de uma ordem de compra acoplando o `Produto` correspondente.
+  /// Lista os itens de uma ordem de compra associando os dados do `Produto` correspondente.
   Future<List<OrdemCompraItem>> listarPorOrdem(
     int ordemCompraId, {
     Map<int, Produto>? produtosPorId,
@@ -19,6 +19,7 @@ class OrdemCompraItemRepository {
     final itens = await _dao.listarPorOrdem(ordemCompraId);
     if (itens.isEmpty) return const [];
 
+    // Carrega o catálogo completo (incluindo inativos) se não houver mapa em cache.
     final mapaProdutos =
         produtosPorId ??
         {for (final p in await _produtoDao.pesquisar(apenasAtivos: false)) p.id: p};
@@ -49,6 +50,7 @@ class OrdemCompraItemRepository {
   ) async {
     final db = await AppDatabase.instance.database;
     await db.transaction((txn) async {
+      // Remove os itens antigos e grava o lote em transação única substituindo conflitos.
       await txn.delete(
         'ordem_compra_item',
         where: 'ordem_compra_id = ?',
@@ -69,6 +71,7 @@ class OrdemCompraItemRepository {
           status: item.status,
           produto: item.produto,
         );
+        // Reconstrói o item vinculado à ordem e agenda inserção em lote.
         batch.insert(
           'ordem_compra_item',
           novo.toMap(),

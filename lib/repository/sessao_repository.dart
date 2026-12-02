@@ -1,7 +1,7 @@
 import '../data/dao/sessao_dao.dart';
 import '../model/sessao.dart';
 
-/// Repository da tabela `sessao` (gerencia a sessão ativa no SQLite).
+/// Repositório da tabela `sessao` (gerencia a sessão ativa no SQLite).
 class SessaoRepository {
   final SessaoDAO _dao = SessaoDAO();
 
@@ -32,6 +32,6 @@ class SessaoRepository {
     );
   }
 
-  /// Apaga a sessão ativa no logout.
+  /// Apaga a sessão ativa ao sair da conta.
   Future<void> limpar() => _dao.limparSessao();
 }
