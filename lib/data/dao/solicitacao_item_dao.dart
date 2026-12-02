@@ -3,12 +3,13 @@ import 'package:sqflite/sqflite.dart';
 import '../../model/solicitacao_item.dart';
 import '../app_database.dart';
 
-/// DAO da tabela `solicitacao_item` (itens `1:N` da solicitação e controle de cancelamento/cotação).
+/// Acesso ao banco local da tabela `solicitacao_item` (itens da solicitação e controle de cancelamento ou cotação).
 class SolicitacaoItemDAO {
   /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Insere um item vinculado a uma solicitação e retorna o `id_local` gerado.
+  // Remove `id_local` para o banco gerar o identificador local automaticamente.
   Future<int> inserir(SolicitacaoItem item) async {
     final db = await _db;
     final mapa = Map<String, dynamic>.from(item.toMap())..remove('id_local');
@@ -16,6 +17,7 @@ class SolicitacaoItemDAO {
   }
 
   /// Atualiza quantidade, observação ou status de um item específico.
+  // Atualiza o registro usando o `id_local` do item.
   Future<int> atualizar(SolicitacaoItem item) async {
     final db = await _db;
     return db.update(
@@ -27,6 +29,7 @@ class SolicitacaoItemDAO {
   }
 
   /// Lista os itens de uma solicitação ordenados por `numero_item`.
+  // Permite ocultar itens cancelados ou incluí-los para exibir o histórico completo.
   Future<List<SolicitacaoItem>> listarPorSolicitacao(
     int solicitacaoIdLocal, {
     bool incluirCancelados = true,
@@ -46,6 +49,7 @@ class SolicitacaoItemDAO {
   }
 
   /// Cancela um item específico da solicitação (`status = 'cancelado'`).
+  // Exclusão lógica: muda apenas o status para preservar o registro no histórico e na contagem.
   Future<int> cancelarItem(int idLocal) async {
     final db = await _db;
     return db.update(
@@ -56,7 +60,8 @@ class SolicitacaoItemDAO {
     );
   }
 
-  /// Cancela todos os itens de uma solicitação quando a capa é cancelada.
+  /// Cancela todos os itens de uma solicitação quando os dados principais da solicitação são cancelados.
+  // Mantém o status consistente entre os dados principais da solicitação e seus itens.
   Future<int> cancelarTodosDaSolicitacao(int solicitacaoIdLocal) async {
     final db = await _db;
     return db.update(
@@ -68,6 +73,7 @@ class SolicitacaoItemDAO {
   }
 
   /// Verifica se algum item da solicitação já entrou em cotação, ordem de compra ou foi concluído.
+  // Bloqueia alterações ou cancelamento no app quando o fluxo de compras já avançou no servidor.
   Future<bool> possuiItemEmCotacaoOuOrdem(int solicitacaoIdLocal) async {
     final db = await _db;
     final resultado = await db.rawQuery(
@@ -83,6 +89,7 @@ class SolicitacaoItemDAO {
   }
 
   /// Conta quantos itens ativos (`status != 'cancelado'`) restam na solicitação.
+  // Impede que uma solicitação continue ativa sem nenhum item válido.
   Future<int> contarItensAtivos(int solicitacaoIdLocal) async {
     final db = await _db;
     final resultado = await db.rawQuery(
@@ -98,6 +105,7 @@ class SolicitacaoItemDAO {
   }
 
   /// Remove os itens vinculados a uma solicitação antes de regravá-los.
+  // Evita duplicidade ao substituir a lista de itens após edição ou sincronização.
   Future<int> deletarPorSolicitacao(int solicitacaoIdLocal) async {
     final db = await _db;
     return db.delete(
@@ -107,7 +115,8 @@ class SolicitacaoItemDAO {
     );
   }
 
-  /// Limpa todos os itens solicitados no logout.
+  /// Limpa todos os itens solicitados ao sair da conta.
+  // Remove os dados locais ao encerrar a sessão.
   Future<int> limpar() async {
     final db = await _db;
     return db.delete('solicitacao_item');

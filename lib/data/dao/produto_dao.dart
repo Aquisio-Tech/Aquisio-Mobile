@@ -3,12 +3,13 @@ import 'package:sqflite/sqflite.dart';
 import '../../model/produto.dart';
 import '../app_database.dart';
 
-/// DAO da tabela `produto` (catálogo offline para busca por código, nome, descrição e categoria).
+/// Acesso ao banco local da tabela `produto` (catálogo offline para busca por código, nome, descrição e categoria).
 class ProdutoDAO {
   /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
   /// Atualiza o catálogo local de produtos sincronizado da API.
+  // Usa transação única e lote para evitar que a lista fique vazia durante a atualização.
   Future<void> salvarCatalogo(List<Produto> produtos) async {
     final db = await _db;
     await db.transaction((txn) async {
@@ -26,6 +27,7 @@ class ProdutoDAO {
   }
 
   /// Pesquisa produtos por código, nome ou descrição, filtrando por categoria e status ativo.
+  // Monta o filtro com parâmetros seguros; `apenasAtivos` oculta inativos ao criar solicitações.
   Future<List<Produto>> pesquisar({
     String? termo,
     int? categoriaId,
@@ -47,7 +49,7 @@ class ProdutoDAO {
     final busca = termo?.trim();
     if (busca != null && busca.isNotEmpty) {
       final curinga = '%$busca%';
-      // COALESCE evita que descrição nula anule o LIKE na consulta SQLite.
+      // COALESCE evita que uma descrição nula impeça a busca por LIKE no SQLite.
       condicoes.add(
         '(codigo LIKE ? OR nome LIKE ? OR COALESCE(descricao, \'\') LIKE ?)',
       );
@@ -64,6 +66,7 @@ class ProdutoDAO {
   }
 
   /// Carrega os produtos solicitados recentemente mantendo a ordem dos IDs informados.
+  // Usado para exibir os 5 últimos produtos pedidos pelo departamento na tela de seleção.
   Future<List<Produto>> listarRecentesPorIds(
     List<int> ids, {
     bool apenasAtivos = true,
@@ -82,7 +85,7 @@ class ProdutoDAO {
       for (final linha in linhas)
         int.parse(linha['id'].toString()): Produto.fromMap(linha),
     };
-    // O operador IN do SQLite não garante ordenação; reordena pela lista original de IDs.
+    // O operador IN do SQLite não garante ordem; reordena pela lista original de IDs.
     return [
       for (final id in ids)
         if (porId.containsKey(id)) porId[id]!,
@@ -90,6 +93,7 @@ class ProdutoDAO {
   }
 
   /// Busca um produto pelo `id` (inclusive inativos, para validar repetição de solicitações).
+  // Permite exibir itens antigos no histórico e avisar quando um produto inativo não pode ser repetido.
   Future<Produto?> buscarPorId(int id) async {
     final db = await _db;
     final linhas = await db.query(
@@ -102,7 +106,8 @@ class ProdutoDAO {
     return Produto.fromMap(linhas.first);
   }
 
-  /// Limpa o catálogo local de produtos no logout.
+  /// Limpa o catálogo local de produtos ao sair da conta.
+  // Remove os produtos salvos ao encerrar a sessão.
   Future<int> limpar() async {
     final db = await _db;
     return db.delete('produto');

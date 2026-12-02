@@ -3,12 +3,13 @@ import 'package:sqflite/sqflite.dart';
 import '../../model/ordem_compra_item.dart';
 import '../app_database.dart';
 
-/// DAO da tabela `ordem_compra_item` (itens `1:N` da ordem de compra com preço, prazo e subtotal).
+/// Acesso ao banco local da tabela `ordem_compra_item` (itens da ordem de compra com preço, prazo e subtotal).
 class OrdemCompraItemDAO {
   /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
-  /// Salva um item da ordem de compra no cache local.
+  /// Salva um item da ordem de compra no banco local.
+  // Insere ou atualiza pelo `id` do item no servidor.
   Future<int> salvarItem(OrdemCompraItem item) async {
     final db = await _db;
     return db.insert(
@@ -19,6 +20,7 @@ class OrdemCompraItemDAO {
   }
 
   /// Lista os itens pertencentes a uma ordem de compra (`ordem_compra_id`).
+  // Ordena por `id ASC` para manter a mesma sequência exibida na tela de aprovação.
   Future<List<OrdemCompraItem>> listarPorOrdem(int ordemCompraId) async {
     final db = await _db;
     final linhas = await db.query(
@@ -31,6 +33,7 @@ class OrdemCompraItemDAO {
   }
 
   /// Calcula a soma dos subtotais dos itens de uma ordem de compra.
+  // COALESCE garante retorno 0 (e não nulo) quando a ordem ainda não tem itens locais.
   Future<double> calcularValorTotalOrdem(int ordemCompraId) async {
     final db = await _db;
     final resultado = await db.rawQuery(
@@ -46,6 +49,7 @@ class OrdemCompraItemDAO {
   }
 
   /// Remove os itens vinculados a uma ordem específica antes de atualizá-los.
+  // Evita itens antigos sobrando quando a lista da ordem é regravada na sincronização.
   Future<int> deletarPorOrdem(int ordemCompraId) async {
     final db = await _db;
     return db.delete(
@@ -55,7 +59,8 @@ class OrdemCompraItemDAO {
     );
   }
 
-  /// Limpa todos os itens de ordens de compra no logout.
+  /// Limpa todos os itens de ordens de compra ao sair da conta.
+  // Executado junto com a limpeza da tabela principal `ordem_compra`.
   Future<int> limpar() async {
     final db = await _db;
     return db.delete('ordem_compra_item');

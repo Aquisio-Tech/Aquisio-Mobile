@@ -3,12 +3,13 @@ import 'package:sqflite/sqflite.dart';
 import '../../model/notificacao.dart';
 import '../app_database.dart';
 
-/// DAO da tabela `notificacao` (central de avisos, contador de não lidas e vínculo deep link).
+/// Acesso ao banco local da tabela `notificacao` (avisos, contador de não lidas e abertura direta).
 class NotificacaoDAO {
   /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
-  /// Atualiza o cache local de notificações recebidas da API.
+  /// Atualiza a lista local de notificações recebidas da API.
+  // Substitui os registros em transação e lote para manter os dados íntegros na leitura offline.
   Future<void> salvarCatalogo(List<Notificacao> notificacoes) async {
     final db = await _db;
     await db.transaction((txn) async {
@@ -26,6 +27,7 @@ class NotificacaoDAO {
   }
 
   /// Lista notificações da mais recente para a mais antiga (todas ou apenas não lidas).
+  // Ordenar por `data DESC, id DESC` garante desempate previsível quando dois avisos têm o mesmo horário.
   Future<List<Notificacao>> listar({bool apenasNaoLidas = false}) async {
     final db = await _db;
     final linhas = await db.query(
@@ -37,6 +39,7 @@ class NotificacaoDAO {
   }
 
   /// Retorna a quantidade de notificações não lidas (`lida = 0`) para o contador na tela inicial.
+  // Consulta leve usada pelo indicador da tela inicial sem carregar todos os registros.
   Future<int> contarNaoLidas() async {
     final db = await _db;
     final resultado = await db.rawQuery(
@@ -45,7 +48,8 @@ class NotificacaoDAO {
     return Sqflite.firstIntValue(resultado) ?? 0;
   }
 
-  /// Busca uma notificação pelo `id` para abertura do registro relacionado (`referencia_id`).
+  /// Busca uma notificação pelo `id` para abrir o registro relacionado (`referencia_id`).
+  // Usado na navegação direta ao tocar em um aviso da lista ou notificação push.
   Future<Notificacao?> buscarPorId(int id) async {
     final db = await _db;
     final linhas = await db.query(
@@ -58,7 +62,8 @@ class NotificacaoDAO {
     return Notificacao.fromMap(linhas.first);
   }
 
-  /// Marca uma notificação específica como lida registrando a data/hora da leitura.
+  /// Marca uma notificação específica como lida registrando a data e hora da leitura.
+  // Marca como lida no aparelho antes de avisar o servidor.
   Future<int> marcarComoLida(int id, {DateTime? dataLeitura}) async {
     final db = await _db;
     return db.update(
@@ -73,6 +78,7 @@ class NotificacaoDAO {
   }
 
   /// Marca todas as notificações do usuário como lidas de uma só vez.
+  // Filtra `lida = 0` para preservar a data original das notificações já lidas.
   Future<int> marcarTodasComoLidas({DateTime? dataLeitura}) async {
     final db = await _db;
     return db.update(
@@ -85,7 +91,8 @@ class NotificacaoDAO {
     );
   }
 
-  /// Limpa todas as notificações locais no logout.
+  /// Limpa todas as notificações locais ao sair da conta.
+  // Remove avisos da conta anterior ao trocar de usuário.
   Future<int> limpar() async {
     final db = await _db;
     return db.delete('notificacao');

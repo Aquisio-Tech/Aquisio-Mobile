@@ -3,12 +3,13 @@ import 'package:sqflite/sqflite.dart';
 import '../../model/sessao.dart';
 import '../app_database.dart';
 
-/// DAO da tabela `sessao` (mantém o registro único do usuário autenticado).
+/// Acesso ao banco local da tabela `sessao` (mantém o registro único do usuário autenticado).
 class SessaoDAO {
   /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
-  /// Salva ou substitui o contexto único da sessão ativa no aparelho.
+  /// Salva ou substitui os dados da sessão ativa no aparelho.
+  // Apaga a sessão anterior na mesma transação para garantir apenas uma sessão por aparelho.
   Future<void> salvarSessao(Sessao sessao) async {
     final db = await _db;
     await db.transaction((txn) async {
@@ -22,6 +23,7 @@ class SessaoDAO {
   }
 
   /// Retorna a sessão ativa salva no aparelho (permite reabrir o app sem internet).
+  // Lê o único registro da tabela `sessao` (`limit: 1`).
   Future<Sessao?> obterSessaoAtiva() async {
     final db = await _db;
     final linhas = await db.query('sessao', limit: 1);
@@ -30,6 +32,7 @@ class SessaoDAO {
   }
 
   /// Atualiza o estabelecimento ativo quando o usuário troca de unidade (matriz/filial).
+  // Mantém a unidade selecionada atualizada no banco local.
   Future<int> atualizarEstabelecimento({
     required int usuarioId,
     required int estabelecimentoId,
@@ -48,6 +51,7 @@ class SessaoDAO {
   }
 
   /// Atualiza o horário da última sincronização exibido na faixa de modo offline.
+  // Grava data e hora para informar ao usuário quando o cache local foi atualizado pela última vez.
   Future<int> atualizarUltimaSincronizacao(
     int usuarioId,
     DateTime dataHora,
@@ -62,6 +66,7 @@ class SessaoDAO {
   }
 
   /// Remove a sessão ao sair do aplicativo (logout).
+  // Apaga os dados do usuário autenticado no banco local ao encerrar a sessão.
   Future<int> limparSessao() async {
     final db = await _db;
     return db.delete('sessao');

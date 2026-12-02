@@ -3,12 +3,13 @@ import 'package:sqflite/sqflite.dart';
 import '../../model/ordem_compra.dart';
 import '../app_database.dart';
 
-/// DAO da tabela `ordem_compra` (ordens de compra para consulta e autorização do gerente de compras).
+/// Acesso ao banco local da tabela `ordem_compra` (ordens de compra para consulta e autorização do gerente).
 class OrdemCompraDAO {
   /// Conexão única aberta com o banco SQLite local.
   Future<Database> get _db async => await AppDatabase.instance.database;
 
-  /// Salva ou atualiza a capa de uma ordem de compra recebida da API.
+  /// Salva ou atualiza os dados principais de uma ordem de compra recebida da API.
+  // Insere ou atualiza pelo `id` oficial do servidor.
   Future<int> salvarCapa(OrdemCompra ordem) async {
     final db = await _db;
     return db.insert(
@@ -19,6 +20,7 @@ class OrdemCompraDAO {
   }
 
   /// Lista as ordens de compra com filtro opcional por `status`.
+  // Filtra pelo status quando informado e ordena da emissão mais recente para a mais antiga.
   Future<List<OrdemCompra>> listar({String? status}) async {
     final db = await _db;
     final filtro = (status != null && status.trim().isNotEmpty)
@@ -36,6 +38,7 @@ class OrdemCompraDAO {
   }
 
   /// Lista as ordens em aberto aguardando autorização do gerente de compras.
+  // Ordenação crescente (`data_emissao ASC`) prioriza as ordens mais antigas na fila de aprovação.
   Future<List<OrdemCompra>> listarAbertasParaAutorizacao() async {
     final db = await _db;
     final linhas = await db.query(
@@ -47,6 +50,7 @@ class OrdemCompraDAO {
   }
 
   /// Busca uma ordem de compra pelo `id` do servidor.
+  // Consulta pontual com limite de 1 registro pela chave primária.
   Future<OrdemCompra?> buscarPorId(int id) async {
     final db = await _db;
     final linhas = await db.query(
@@ -60,6 +64,7 @@ class OrdemCompraDAO {
   }
 
   /// Busca uma ordem de compra pelo seu `numero` de documento.
+  // Usado para abrir a ordem diretamente pelo número ou por notificação.
   Future<OrdemCompra?> buscarPorNumero(int numero) async {
     final db = await _db;
     final linhas = await db.query(
@@ -72,7 +77,8 @@ class OrdemCompraDAO {
     return OrdemCompra.fromMap(linhas.first);
   }
 
-  /// Atualiza o status de autorização (`autorizado` ou retirada para `aberto`) e a data.
+  /// Atualiza o status de autorização (`autorizado` ou `aberto`) e a data.
+  // Ao retirar a autorização (`aberto`), grava `data_autorizacao = null`.
   Future<int> atualizarAutorizacao(
     int id, {
     required String status,
@@ -91,6 +97,7 @@ class OrdemCompraDAO {
   }
 
   /// Limpa todas as ordens de compra salvas localmente.
+  // Remove o cache local ao sair da conta.
   Future<int> limpar() async {
     final db = await _db;
     return db.delete('ordem_compra');
