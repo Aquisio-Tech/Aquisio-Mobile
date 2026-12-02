@@ -1,3 +1,4 @@
+// Suíte de testes de persistência SQLite (schema, repositórios e fluxo offline-first).
 import 'dart:async';
 import 'dart:io';
 
@@ -27,11 +28,13 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  // Inicializa o driver SQLite FFI para executar os testes de banco em ambiente desktop.
   sqfliteFfiInit();
 
   late Directory pastaTemp;
   late Database db;
 
+  // Cria um banco SQLite temporário isolado por teste com chaves estrangeiras ativadas.
   setUp(() async {
     pastaTemp = Directory.systemTemp.createTempSync('aquisio_sqlite_test_');
     db = await databaseFactoryFfi.openDatabase(
@@ -49,6 +52,7 @@ void main() {
     AppDatabase.instance.definirBancoParaTestes(db);
   });
 
+  // Fecha a conexão e remove o diretório temporário após cada caso de teste.
   tearDown(() async {
     await AppDatabase.instance.fechar();
     if (pastaTemp.existsSync()) {
@@ -56,6 +60,7 @@ void main() {
     }
   });
 
+  // Garante que todas as 9 tabelas previstas no modelo local são criadas.
   test('AppDatabase cria todas as 9 tabelas do diagrama_dados_mobile', () async {
     final rows = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
@@ -78,6 +83,8 @@ void main() {
     );
   });
 
+  // Valida os repositórios especializados: atualização de estabelecimento na sessão,
+  // filtro de categorias ativas, busca em produtos/recentes, join de OC com produto e contagem de notificações.
   test('DAOs e Repositories especializados atendem regras de sessao, busca aninhada, ordens e notificacoes', () async {
     final sessaoRepo = SessaoRepository();
     final categoriaRepo = CategoriaRepository();
@@ -85,6 +92,8 @@ void main() {
     final ordemRepo = OrdemCompraRepository();
     final ordemItemRepo = OrdemCompraItemRepository();
     final notificacaoRepo = NotificacaoRepository();
+
+    // Atualiza o estabelecimento da sessão mantendo o usuário ativo.
 
     await sessaoRepo.salvar(
       const Sessao(
@@ -108,6 +117,7 @@ void main() {
     final sessaoLida = await sessaoRepo.obterAtiva();
     expect(sessaoLida?.estabelecimentoNome, 'FIL01 — Filial Ceres');
 
+    // Pesquisa categorias por nome e filtra apenas as ativas.
     await categoriaRepo.salvarLista(const [
       Categoria(id: 1, nome: 'Informática', status: true),
       Categoria(id: 2, nome: 'Escritório', status: true),
@@ -117,6 +127,7 @@ void main() {
     expect(categoriasBusca.single.nome, 'Informática');
     expect(await categoriaRepo.listar(apenasAtivas: true), hasLength(2));
 
+    // Busca produtos pela descrição e preserva a ordem dos IDs recentes.
     await produtoRepo.salvarLista(const [
       Produto(
         id: 10,
@@ -142,6 +153,7 @@ void main() {
     final recentes = await produtoRepo.listarRecentes(const [20, 10]);
     expect(recentes.map((p) => p.id).toList(), [20, 10]);
 
+    // Carrega ordens abertas com o produto associado e calcula o valor total pelos itens.
     await ordemRepo.salvarLista([
       OrdemCompra(
         id: 50,
@@ -167,6 +179,7 @@ void main() {
     expect(ordensAbertas.single.itens.single.produto?.nome, 'Notebook Pro');
     expect(await ordemItemRepo.calcularValorTotalOrdem(50), 2500);
 
+    // Contabiliza notificações não lidas antes e depois de marcar como lida.
     await notificacaoRepo.salvarLista([
       Notificacao(
         id: 7,
@@ -182,10 +195,14 @@ void main() {
     expect(await notificacaoRepo.contarNaoLidas(), 0);
   });
 
+  // Valida rascunho offline, bloqueio por item em cotação, cancelamento parcial de item,
+  // substituição de solicitações sincronizadas preservando pendentes e ordem FIFO da fila.
   test('SolicitacaoRepository, SolicitacaoItemRepository e FilaSincronizacaoRepository aplicam regras de negocio', () async {
     final solicitacaoRepo = SolicitacaoRepository();
     final itemRepo = SolicitacaoItemRepository();
     final filaRepo = FilaSincronizacaoRepository();
+
+    // Grava um rascunho offline contendo 1 item livre e 1 item em cotação.
 
     final rascunho = await solicitacaoRepo.salvar(
       Solicitacao(
@@ -211,18 +228,21 @@ void main() {
         ],
       ),
     );
+    // O rascunho recebe idLocal e bloqueia exclusão total por ter item em cotação.
     expect(rascunho.idLocal, isNotNull);
     expect(
       await itemRepo.possuiItemEmCotacaoOuOrdem(rascunho.idLocal!),
       isTrue,
     );
 
+    // Cancela apenas o primeiro item, mantendo o restante na solicitação.
     final restantes = await itemRepo.cancelarItem(
       rascunho.itens.first.idLocal!,
       solicitacaoIdLocal: rascunho.idLocal!,
     );
     expect(restantes, 1);
 
+    // Substitui solicitações sincronizadas do servidor preservando rascunhos locais.
     await solicitacaoRepo.substituirSincronizadas([
       Solicitacao(
         idServidor: 88,
@@ -249,6 +269,7 @@ void main() {
     );
     expect(pendentesAutorizacao.first.idServidor, 88);
 
+    // Enfileira operações offline e valida a ordem FIFO ao consumir a próxima pendente.
     await filaRepo.enfileirar(
       FilaSincronizacao(
         operacao: 'criar',
@@ -270,6 +291,8 @@ void main() {
     expect((await filaRepo.obterProxima())?.operacao, 'criar');
   });
 
+  // Testa o ciclo completo offline-first: cache de catálogo, queda de rede, criação offline,
+  // drenagem FIFO na reconexão e limpeza total no logout.
   test('AquisioRepository salva offline no SQLite e sincroniza FIFO ao voltar conexao', () async {
     var online = true;
     final chamadas = <String>[];
@@ -357,7 +380,10 @@ void main() {
       modoTesteOffline: false,
     );
 
+    // Fase 1 (Online): sincroniza categorias e produtos da API para o SQLite.
     await repo.sincronizarCatalogo();
+
+    // Fase 2 (Offline): simula queda de rede e consulta o catálogo em cache local.
     online = false;
 
     final catsOffline = await repo.listarCategorias();
@@ -365,6 +391,7 @@ void main() {
     expect(catsOffline.single.nome, 'Informática');
     expect(prodsOffline.single.codigo, 'PROD-010');
 
+    // Cria solicitação offline no SQLite com item pendente na fila de sincronização.
     final criadaOffline = await repo.criarSolicitacao(
       Solicitacao(
         departamentoId: 4,
@@ -385,6 +412,7 @@ void main() {
     expect(criadaOffline.situacaoEnvio, 'aguardando_envio');
     expect(await repo.contarOperacoesPendentes(), 1);
 
+    // Fase 3 (Reconexão): envia o POST pendente antes do GET e zera a fila.
     chamadas.clear();
     online = true;
     final listaFinal = await repo.listarSolicitacoes();
@@ -398,9 +426,146 @@ void main() {
     expect(listaFinal.single.numero, 105);
     expect(listaFinal.single.situacaoEnvio, 'sincronizado');
 
+    // Limpa todas as tabelas locais simulando logout completo.
     await repo.limparDadosLocais();
     expect(await CategoriaRepository().listar(), isEmpty);
     expect(await ProdutoRepository().listar(apenasAtivos: false), isEmpty);
     expect(await SolicitacaoRepository().listar(), isEmpty);
   });
+
+  // Garante que offlineDireto grava no SQLite e na fila sem chamar HTTP,
+  // evita duplicidade ao re-editar rascunho e restaura via carregarCacheLocal().
+  test(
+    'offlineDireto grava no SQLite/fila sem HTTP, evita duplicar na re-edicao e carrega apos reiniciar',
+    () async {
+      final chamadas = <String>[];
+      var online = false;
+
+      final client = AuthApiClient(
+        candidateBaseUrls: const ['https://api.aquisio.test/api'],
+        transport: (method, uri, headers, body) async {
+          chamadas.add('$method ${uri.path}');
+          if (!online) {
+            throw const AuthApiException(
+              message: 'Sem internet.',
+              semConexao: true,
+            );
+          }
+          if (method == 'POST' && uri.path.endsWith('/solicitacoes')) {
+            return ApiResponse(
+              statusCode: 201,
+              body: {
+                'data': {
+                  'id': 150,
+                  'numero': 150,
+                  'departamento_solicitante_id': 4,
+                  'solicitante_nome': 'Elenilton',
+                  'justificativa': (body as Map)['justificativa'],
+                  'status': 'aberto',
+                  'criado_em': '2026-12-06T22:15:00Z',
+                  'itens': [
+                    {'id': 910, 'produto_id': 10, 'quantidade': 3},
+                  ],
+                },
+              },
+            );
+          }
+          if (method == 'GET' && uri.path.endsWith('/solicitacoes')) {
+            return const ApiResponse(
+              statusCode: 200,
+              body: {
+                'data': [
+                  {
+                    'id': 150,
+                    'numero': 150,
+                    'departamento_solicitante_id': 4,
+                    'solicitante_nome': 'Elenilton',
+                    'justificativa': 'Justificativa editada offline',
+                    'status': 'aberto',
+                    'criado_em': '2026-12-06T22:15:00Z',
+                    'itens': [
+                      {'id': 910, 'produto_id': 10, 'quantidade': 3},
+                    ],
+                  },
+                ],
+              },
+            );
+          }
+          return const ApiResponse(statusCode: 200, body: {'data': []});
+        },
+      );
+
+      final repo = AquisioRepository(
+        apiClient: client,
+        habilitarBancoLocal: true,
+        modoTesteOffline: false,
+      );
+
+      // 1. Cria offline com offlineDireto: nenhuma chamada HTTP é disparada e a fila recebe 1 item.
+      final rascunho = await repo.criarSolicitacao(
+        Solicitacao(
+          departamentoId: 4,
+          solicitanteNome: 'Elenilton',
+          justificativa: 'Criada offline direto',
+          dataAbertura: DateTime.utc(2026, 12, 6, 22, 15),
+          itens: const [
+            SolicitacaoItem(
+              solicitacaoId: 0,
+              numeroItem: 1,
+              produtoId: 10,
+              quantidade: 1,
+            ),
+          ],
+        ),
+        offlineDireto: true,
+      );
+      expect(chamadas, isEmpty);
+      expect(rascunho.idLocal, isNotNull);
+      expect(rascunho.situacaoEnvio, 'aguardando_envio');
+      expect(await repo.contarOperacoesPendentes(), 1);
+
+      // 2. Edita o mesmo rascunho ainda offline: substitui a operação `criar` na fila sem duplicar.
+      final editada = await repo.criarSolicitacao(
+        Solicitacao(
+          idLocal: rascunho.idLocal,
+          departamentoId: 4,
+          solicitanteNome: 'Elenilton',
+          justificativa: 'Justificativa editada offline',
+          dataAbertura: rascunho.dataAbertura,
+          itens: const [
+            SolicitacaoItem(
+              solicitacaoId: 0,
+              numeroItem: 1,
+              produtoId: 10,
+              quantidade: 3,
+            ),
+          ],
+        ),
+        offlineDireto: true,
+      );
+      expect(chamadas, isEmpty);
+      expect(editada.idLocal, rascunho.idLocal);
+      expect(await repo.contarOperacoesPendentes(), 1);
+
+      // 3. Simula reabertura do app ainda sem internet carregando o cache local do SQLite.
+      final cache = await repo.carregarCacheLocal(visualizaOrdensCompra: false);
+      expect(cache.solicitacoes.single.idLocal, rascunho.idLocal);
+      expect(
+        cache.solicitacoes.single.justificativa,
+        'Justificativa editada offline',
+      );
+      expect(cache.solicitacoes.single.situacaoEnvio, 'aguardando_envio');
+
+      // 4. Reconecta e sincroniza: envia um único POST com o payload atualizado seguido de GET.
+      online = true;
+      final sincronizadas = await repo.listarSolicitacoes();
+      expect(chamadas, [
+        'POST /api/solicitacoes',
+        'GET /api/solicitacoes',
+      ]);
+      expect(await repo.contarOperacoesPendentes(), 0);
+      expect(sincronizadas.single.idServidor, 150);
+      expect(sincronizadas.single.situacaoEnvio, 'sincronizado');
+    },
+  );
 }

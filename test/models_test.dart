@@ -15,11 +15,13 @@ import 'package:aquisio_mobile/repository/solicitacao_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  // Valida a conversão bidirecional entre o formato do SQLite e o payload da API.
   test('Categoria e Produto convertem para o formato do SQLite e da API', () {
     const categoria = Categoria(id: 3, nome: 'Escritório', status: true);
     expect(categoria.toMap()['status'], 1);
     expect(Categoria.fromMap(categoria.toMap()).status, isTrue);
 
+    // Interpreta payload completo da API com categoria aninhada e unidade principal.
     final produtoApi = Produto.fromMap({
       'id': 15,
       'codigo': 'P-0015',
@@ -40,6 +42,7 @@ void main() {
     expect(Produto.fromMap(produtoApi.toMap()).unidadeSigla, 'UN');
   });
 
+  // Verifica a persistência de permissões e contexto da sessão e a aprovação de OC restrita ao departamento Compras.
   test('Sessao preserva permissões e contexto no SQLite', () {
     final sessao = Sessao.fromMap({
       'usuario': {
@@ -60,10 +63,12 @@ void main() {
     expect(sessao.podeAutorizarOrdensCompra, isTrue);
     expect(sessao.visualizaTodasSolicitacoes, isTrue);
 
+    // Confirma que a restauração a partir do SQLite preserva permissões e estabelecimento.
     final restaurada = Sessao.fromMap(sessao.toMap());
     expect(restaurada.permissoes, contains('ordens.authorize'));
     expect(restaurada.estabelecimentoNome, 'Filial Goiânia');
 
+    // Gerente com código de departamento 'COM' pode autorizar solicitações e ordens de compra.
     final gerenteComprasApiReal = Sessao.fromMap({
       'usuario': {
         'id': 850,
@@ -80,6 +85,7 @@ void main() {
     expect(gerenteComprasApiReal.podeAutorizarOrdensCompra, isTrue);
     expect(gerenteComprasApiReal.visualizaTodasSolicitacoes, isTrue);
 
+    // Gerente de outro departamento (TI), mesmo recebendo a flag, não pode autorizar ordens de compra.
     final gerenteTi = Sessao.fromMap({
       'usuario': {
         'id': 851,
@@ -101,6 +107,7 @@ void main() {
     expect(gerenteTi.visualizaTodasSolicitacoes, isTrue);
   });
 
+  // Valida a criação de solicitação local pendente de sincronização e a leitura de JSON da API.
   test('Solicitacao e SolicitacaoItem funcionam offline e com JSON da API', () {
     final offline = Solicitacao(
       idLocal: 1,
@@ -123,6 +130,7 @@ void main() {
     expect(offline.validaParaSalvar, isTrue);
     expect(offline.toApiMap()['departamento_solicitante_id'], 4);
 
+    // Resposta da API com quantidade em string decimal e gerente responsável.
     final vindaDaApi = Solicitacao.fromMap({
       'id': 108,
       'numero': 24,
@@ -150,6 +158,7 @@ void main() {
     expect(vindaDaApi.itens.single.quantidade, 3.5);
   });
 
+  // Valida cálculo de subtotal e regra de retirada de autorização em OrdemCompra, além de Notificacao e FilaSincronizacao.
   test('OrdemCompra, Notificacao e FilaSincronizacao preservam dados e subtotais', () {
     final ordem = OrdemCompra.fromMap({
       'id': 88,
@@ -175,6 +184,7 @@ void main() {
     expect(ordem.itens.single.condicaoPagamento, '28 dias boleto');
     expect(ordem.podeAutorizar, isTrue);
 
+    // OC autorizada sem nenhum item atendido ou lançado em nota ainda permite retirar autorização.
     final ordemAutorizadaSemLancamento = OrdemCompra.fromMap({
       'id': 89,
       'numero': 13,
@@ -193,6 +203,7 @@ void main() {
     });
     expect(ordemAutorizadaSemLancamento.podeRetirarAutorizacao, isTrue);
 
+    // OC autorizada com item já atendido (lançado em nota) bloqueia a retirada de autorização.
     final ordemJaLancadaEmNota = OrdemCompra.fromMap({
       'id': 90,
       'numero': 14,
@@ -211,6 +222,7 @@ void main() {
     });
     expect(ordemJaLancadaEmNota.podeRetirarAutorizacao, isFalse);
 
+    // Extrai o número do documento (#24) a partir do título da notificação.
     final notif = Notificacao.fromMap({
       'id': '77',
       'categoria': 'solicitacao',
@@ -222,6 +234,7 @@ void main() {
     expect(notif.numeroDocumentoNoTexto, 24);
     expect(Notificacao.fromMap(notif.toMap()).referenciaTipo, 'solicitacao');
 
+    // Serialização dos metadados JSON de um item da fila de sincronização.
     final fila = FilaSincronizacao(
       id: 1,
       operacao: 'criar',
@@ -233,6 +246,7 @@ void main() {
     expect(FilaSincronizacao.fromMap(fila.toMap()).dados['justificativa'], 'Teste offline');
   });
 
+  // Garante resiliência do parser a variações reais de payload (vírgula decimal, status numérico, produto aninhado).
   test('Solicitacao.fromMap aceita variacoes de payload da API sem quebrar', () {
     final solicitacao = Solicitacao.fromMap({
       'id': 88,
@@ -265,6 +279,7 @@ void main() {
     expect(solicitacao.itens.first.produto?.categoria?.id, 0);
   });
 
+  // Simula timeout no transporte HTTP para validar a conversão em AuthApiException(semConexao: true).
   test('AuthApiClient diferencia timeout de falha de conexao', () async {
     final client = AuthApiClient(
       candidateBaseUrls: const ['http://127.0.0.1:8090/api'],
@@ -287,6 +302,7 @@ void main() {
     );
   });
 
+  // Valida o fallback para /auth/contextos quando /estabelecimentos retorna 500 e o disparo de sessão expirada em 401.
   test('AquisioRepository.listarEstabelecimentos usa /auth/contextos no erro 500 e propaga 401', () async {
     final chamadas = <String>[];
     var statusEstab = 500;
@@ -328,6 +344,7 @@ void main() {
       },
     );
 
+    // Cenário 1: /estabelecimentos falha com 500 e o repositório recorre a /auth/contextos.
     final repo = AquisioRepository(
       apiClient: client,
       modoTesteOffline: false,
@@ -340,6 +357,7 @@ void main() {
     expect(estabs.first.codigo, 'FILIAL-01');
     expect(estabs.first.nome, 'Filial Sul');
 
+    // Cenário 2: erro 401 aciona o callback global aoExpirarSessao sem tentar fallback.
     chamadas.clear();
     statusEstab = 401;
     String? mensagemExpirada;
@@ -362,6 +380,7 @@ void main() {
     expect(chamadas, ['GET /api/estabelecimentos']);
   });
 
+  // Valida notificações locais: mudança de status, controle por frequência, resumo periódico do gerente e isolamento de OCs.
   test('NotificacaoSistemaService dispara avisos de mudanca de status e resumo periodico do gerente conforme frequencia', () async {
     final servico = NotificacaoSistemaService.instance;
     servico.resetarParaTestes();
@@ -387,6 +406,7 @@ void main() {
       status: 'aberto',
     );
 
+    // Registra o snapshot inicial para detectar mudanças futuras de status.
     servico.registrarEstadoBase(
       solicitacoes: [solAberta],
       ordensCompra: [ocAberta],
@@ -501,6 +521,7 @@ void main() {
       departamentoCodigo: 'TI',
       departamentoNome: 'Tecnologia da Informação',
     );
+    // Segregação por perfil: apenas o setor de Compras visualiza/autoriza Ordens de Compra.
     expect(usuarioComum.visualizaOrdensCompra, isFalse);
     expect(gerenteTi.visualizaOrdensCompra, isFalse);
     expect(gerenteTi.podeAutorizarOrdensCompra, isFalse);
@@ -524,6 +545,7 @@ void main() {
     );
     expect(disparosUsuarioComum, 0);
 
+    // Garante que o parser identifica referência 'ordem_compra' e número 2 em 'OC-2026-002'.
     final notifOc = Notificacao.fromMap({
       'id': '91',
       'categoria': 'ordem',
@@ -536,9 +558,12 @@ void main() {
     expect(notifOc.numeroDocumentoNoTexto, 2);
   });
 
+  // Garante que a lista de produtos recentes do departamento respeita o limite (5),
+  // filtra por departamento e ignora solicitações ou itens cancelados.
   test(
     'SolicitacaoRepository extrai no maximo os 5 produtos mais recentes do departamento',
     () {
+      // Helper local para montar solicitações de teste com data, departamento e status configuráveis.
       Solicitacao montarSol(
         int numero,
         int departamentoId,
@@ -556,6 +581,7 @@ void main() {
           justificativa: 'Reposição',
           status: status,
           dataAbertura: data,
+          // Gera os itens da solicitação em ordem sequencial a partir da lista de produtoIds.
           itens: [
             for (var i = 0; i < produtoIds.length; i++)
               SolicitacaoItem(
@@ -605,6 +631,7 @@ void main() {
     },
   );
 
+  // Valida o direcionamento de notificações locais e a filtragem na central por perfil e destinatário.
   test(
     'NotificacaoSistemaService envia alertas de solicitacao apenas ao solicitante e de ordem apenas ao comprador responsavel',
     () async {
@@ -632,6 +659,7 @@ void main() {
         perfil: 'comprador',
         permissoes: ['ordens.view'],
       );
+      // Controle negativo para comprovar isolamento por comprador responsável.
       const outroComprador = Sessao(
         usuarioId: 21,
         nome: 'Daniela Compradora',
@@ -769,6 +797,7 @@ void main() {
         'destinatario_id': 20,
       });
 
+      // Filtro de destinatário: solicitante vê a solicitação, comprador vê sua OC e terceiros não veem OC alheia.
       expect(
         NotificacaoSistemaService.notificacaoDestinadaAoUsuario(
           notifSolDoServidor,
@@ -790,6 +819,7 @@ void main() {
         ),
         isFalse,
       );
+      // Solicitante comum não visualiza notificações da categoria 'ordem'.
       expect(
         NotificacaoSistemaService.notificacaoDestinadaAoUsuario(
           notifOcDoComprador,
@@ -800,6 +830,7 @@ void main() {
     },
   );
 
+  // Valida os parâmetros Firebase do google-services.json, o tópico padrão aquisio-default e avisos de manutenção.
   test(
     'NotificacaoSistemaService configura Firebase do google-services.json com topico padrao aquisio-default para avisos de manutencao',
     () async {
@@ -820,6 +851,7 @@ void main() {
       expect(servico.topicoFcm, 'aquisio-default');
       expect(servico.topicosInscritos, contains('aquisio-default'));
 
+      // Inicializa a sessão do usuário 12 e valida a inscrição no tópico padrão e no tópico individual.
       const usuario = Sessao(
         usuarioId: 12,
         nome: 'Fernanda Lima',
@@ -863,6 +895,7 @@ void main() {
             'O sistema AQUISIO será inativado temporariamente hoje das 23h às 00h para manutenção preventiva.',
       );
 
+      // Confirma que o callback de push foi acionado com o tópico aquisio-default e entregue ao usuário logado.
       expect(pushRecebido, isNotNull);
       expect(notifManutencao.categoria, 'manutencao');
       expect(servico.historicoDisparos, isNotEmpty);
@@ -880,6 +913,7 @@ void main() {
     },
   );
 
+  // Garante o isolamento de tópicos FCM por empresa na troca de contexto e a limpeza no logout.
   test(
     'NotificacaoSistemaService separa topicos FCM por empresa quando empresaId esta definido',
     () async {

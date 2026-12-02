@@ -10,12 +10,14 @@ import 'package:aquisio_mobile/telas/estabelecimento/tela_selecao_estabeleciment
 import 'package:aquisio_mobile/telas/inicio/tela_inicio.dart';
 import 'package:aquisio_mobile/telas/produtos/tela_busca_produtos.dart';
 
-/// Dados fictícios usados SOMENTE nos testes automatizados.
+/// Dados fictícios usados exclusivamente nos testes automatizados.
 ///
 /// Nada deste arquivo existe no código de produção: o app real só exibe dados
 /// vindos da API (ou do cache SQLite da última sincronização).
 class DadosTeste {
   const DadosTeste._();
+
+  // Categorias base usadas na busca aninhada e nos filtros do catálogo.
   static const List<Categoria> categorias = [
     Categoria(id: 1, nome: 'Informática e Periféricos'),
     Categoria(id: 2, nome: 'Material de Expediente'),
@@ -24,7 +26,10 @@ class DadosTeste {
     Categoria(id: 5, nome: 'Copa e Limpeza'),
   ];
 
+  // Catálogo fictício com produtos ativos (101..107) e 1 inativo (108 / P-0008)
+  // para validar filtros de busca e o alerta ao repetir solicitações com item descontinuado.
   static const List<Produto> produtos = [
+    // Produtos ativos de TI usados na busca por nome/categoria e em itens de OC.
     Produto(
       id: 101,
       codigo: 'P-0001',
@@ -45,6 +50,7 @@ class DadosTeste {
       status: true,
       categoria: Categoria(id: 1, nome: 'Informática e Periféricos'),
     ),
+    // Itens de expediente e logística usados nos testes de busca e solicitações.
     Produto(
       id: 103,
       codigo: 'P-0003',
@@ -65,6 +71,7 @@ class DadosTeste {
       status: true,
       categoria: Categoria(id: 2, nome: 'Material de Expediente'),
     ),
+    // Insumo de impressão ativo para validar filtro por categoria e lista de recentes.
     Produto(
       id: 105,
       codigo: 'P-0005',
@@ -75,6 +82,7 @@ class DadosTeste {
       status: true,
       categoria: Categoria(id: 3, nome: 'Insumos de Impressão'),
     ),
+    // EPIs ativos da categoria Segurança e EPI para testes de busca por categoria.
     Produto(
       id: 106,
       codigo: 'P-0006',
@@ -95,6 +103,7 @@ class DadosTeste {
       status: true,
       categoria: Categoria(id: 4, nome: 'Segurança e EPI'),
     ),
+    // Produto descontinuado (status: false): oculto na busca normal e sinalizado ao repetir pedido.
     Produto(
       id: 108,
       codigo: 'P-0008',
@@ -110,7 +119,7 @@ class DadosTeste {
   /// Identificadores de produtos recentes usados nos testes.
   static const List<int> idsRecentes = [103, 105, 101];
 
-  /// Busca um produto fictício pelo ID (inclusive inativos).
+  /// Busca um produto fictício pelo ID (incluindo inativos).
   static Produto? buscarProdutoPorId(int id) {
     for (final produto in produtos) {
       if (produto.id == id) return produto;
@@ -138,6 +147,8 @@ class DadosTeste {
       ordensCompraIniciais: ordensCompra(),
     );
   }
+
+  // Matriz e filiais fictícias para testar seleção de estabelecimento e troca de unidade.
   static const List<OpcaoEstabelecimento> estabelecimentos = [
     OpcaoEstabelecimento(
       id: 1,
@@ -163,11 +174,14 @@ class DadosTeste {
     ),
   ];
 
+  /// Gera solicitações cobrindo status (aberto, autorizado, concluido),
+  /// situação de envio (sincronizado vs. aguardando_envio) e item inativo (id 108) na SOL128.
   static List<Solicitacao> solicitacoes(Sessao sessao) {
     final agora = DateTime.now();
     final deptoId = sessao.departamentoId ?? 10;
 
     return [
+      // SOL142 (aberto/sincronizado): solicitação recente com 2 itens para testes de autorização e detalhe.
       Solicitacao(
         idLocal: 1,
         idServidor: 142,
@@ -190,6 +204,7 @@ class DadosTeste {
             status: 'aberto',
             produto: buscarProdutoPorId(103),
           ),
+          // Item 2 da SOL142 (Toner 105) compõe pedido multi-item na listagem e detalhe.
           SolicitacaoItem(
             idLocal: 2,
             idServidor: 502,
@@ -202,6 +217,7 @@ class DadosTeste {
           ),
         ],
       ),
+      // SOL139 (autorizado/sincronizado): cobre retirada de autorização e histórico aprovado.
       Solicitacao(
         idLocal: 2,
         idServidor: 139,
@@ -225,6 +241,7 @@ class DadosTeste {
             status: 'aberto',
             produto: buscarProdutoPorId(101),
           ),
+          // Item 2 da SOL139 (Teclado 102) complementa a solicitação já autorizada.
           SolicitacaoItem(
             idLocal: 4,
             idServidor: 489,
@@ -237,6 +254,7 @@ class DadosTeste {
           ),
         ],
       ),
+      // SOL135 (aberto/sincronizado): pedido de outro solicitante da equipe na fila de autorização.
       Solicitacao(
         idLocal: 3,
         idServidor: 135,
@@ -260,6 +278,7 @@ class DadosTeste {
           ),
         ],
       ),
+      // SOL128 (concluido): contém o produto inativo 108 para validar o alerta ao repetir pedido.
       Solicitacao(
         idLocal: 4,
         idServidor: 128,
@@ -281,6 +300,7 @@ class DadosTeste {
             status: 'aberto',
             produto: buscarProdutoPorId(106),
           ),
+          // Item 2 da SOL128 referencia o produto inativo 108 para validar remoção e aviso ao repetir.
           SolicitacaoItem(
             idLocal: 7,
             idServidor: 431,
@@ -293,6 +313,7 @@ class DadosTeste {
           ),
         ],
       ),
+      // Rascunho local sem idServidor (aguardando_envio): simula solicitação criada offline na fila.
       Solicitacao(
         idLocal: 5,
         departamentoId: deptoId,
@@ -316,9 +337,11 @@ class DadosTeste {
     ];
   }
 
+  /// Notificações de exemplo (lidas e não lidas) vinculadas às solicitações SOL139 e SOL128.
   static List<Notificacao> notificacoes() {
     final agora = DateTime.now();
     return [
+      // Não lidas vinculadas à SOL139 para testar badge e marcação de leitura.
       Notificacao(
         id: 1,
         assunto: 'Solicitação SOL139 autorizada',
@@ -339,6 +362,7 @@ class DadosTeste {
         referenciaTipo: 'solicitacao',
         referenciaId: 139,
       ),
+      // Notificação já lida vinculada à SOL128 para validar diferenciação visual na central.
       Notificacao(
         id: 3,
         assunto: 'Solicitação SOL128 concluída',
@@ -352,9 +376,11 @@ class DadosTeste {
     ];
   }
 
+  /// Ordens de compra em aberto (OC 501 e 502) para testes de autorização e consulta.
   static List<OrdemCompra> ordensCompra() {
     final agora = DateTime.now();
     return [
+      // OC 501 (aberto): ordem com 2 itens para validar subtotal, detalhe e autorização.
       OrdemCompra(
         id: 1,
         numero: 501,
@@ -375,6 +401,7 @@ class DadosTeste {
             subtotal: 3200.00,
             produto: buscarProdutoPorId(101),
           ),
+          // Item 2 da OC 501 (Teclado 102) soma 1080,00 ao subtotal para fechar valorTotal 4280,00.
           OrdemCompraItem(
             id: 1002,
             ordemCompraId: 1,
@@ -388,6 +415,7 @@ class DadosTeste {
           ),
         ],
       ),
+      // OC 502 (aberto): segunda ordem para testar listagem e separação da aba de solicitações.
       OrdemCompra(
         id: 2,
         numero: 502,
@@ -413,7 +441,10 @@ class DadosTeste {
     ];
   }
 
+  /// Constrói uma Sessao sintética a partir do e-mail para testes offline.
+  /// E-mails contendo 'compras', 'diretor' ou 'gerente' recebem permissões de autorização.
   static Sessao sessaoOffline(String email) {
+    // Extrai e capitaliza o nome exibido a partir do prefixo do e-mail.
     final prefixo = email.split('@').first;
     final partes = prefixo
         .split(RegExp(r'[._-]+'))
@@ -427,6 +458,7 @@ class DadosTeste {
               )
               .join(' ');
 
+    // Define permissões e departamento simulados conforme palavras-chave no e-mail.
     final ehGerenteCompras =
         email.contains('compras') || email.contains('diretor');
     final ehGerente = ehGerenteCompras || email.contains('gerente');

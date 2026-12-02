@@ -20,6 +20,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'support/dados_teste.dart';
 
+/// Helper que limpa SnackBars pendentes, garante visibilidade do alvo e realiza o toque.
 Future<void> _tocarEm(WidgetTester tester, Finder alvo) async {
   final scaffolds = find.byType(Scaffold);
   if (scaffolds.evaluate().isNotEmpty) {
@@ -32,6 +33,7 @@ Future<void> _tocarEm(WidgetTester tester, Finder alvo) async {
 }
 
 void main() {
+  // Reinicia o serviço de notificações, semeia o catálogo fictício e configura o AuthRepository em modo offline.
   setUp(() {
     NotificacaoSistemaService.instance.resetarParaTestes();
     DadosTeste.semear();
@@ -40,6 +42,7 @@ void main() {
     );
   });
 
+  // Valida a renderização inicial da tela de login (marca, subtítulo, campos, Lembrar-me e botões).
   testWidgets('tela de login abre com a marca, os campos e o botão Entrar', (
     tester,
   ) async {
@@ -53,6 +56,7 @@ void main() {
     expect(find.text('Entrar'), findsOneWidget);
   });
 
+  // Verifica as mensagens de validação para campos vazios e e-mail corporativo fora do padrão.
   testWidgets('campos vazios e e-mail fora do padrão mostram validação', (
     tester,
   ) async {
@@ -70,6 +74,7 @@ void main() {
     expect(find.text('Informe sua senha.'), findsNothing);
   });
 
+  // Verifica a alternância de visibilidade da senha e do checkbox Lembrar-me.
   testWidgets('o olho mostra e esconde a senha e Lembrar-me alterna estado', (
     tester,
   ) async {
@@ -92,6 +97,7 @@ void main() {
     expect(marcado(), isTrue);
   });
 
+  // Testa o fluxo de recuperação de senha (envio do link, tela de verificação e força da nova senha).
   testWidgets(
     'fluxo de recuperação solicita link e valida regras da nova senha',
     (tester) async {
@@ -106,6 +112,7 @@ void main() {
 
       expect(find.text('Recuperar Senha'), findsOneWidget);
 
+      // Solicita o envio do link e confirma a tela de verificação sem expor cadastro direto de senha.
       await _tocarEm(tester, find.text('Enviar link de recuperação'));
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pump();
@@ -113,6 +120,7 @@ void main() {
       expect(find.text('Verifique seu E-mail'), findsOneWidget);
       expect(find.text('Cadastrar nova senha'), findsNothing);
 
+      // Abre a tela de redefinição com token válido e confere os requisitos mínimos exibidos.
       await tester.pumpWidget(
         MaterialApp(
           theme: temaAquisio(),
@@ -124,6 +132,7 @@ void main() {
       expect(find.text('Nova Senha'), findsOneWidget);
       expect(find.text('Pelo menos 12 caracteres'), findsOneWidget);
 
+      // Senhas curtas e divergentes devem exibir ambas as mensagens de validação.
       await tester.enterText(find.byType(TextFormField).first, 'curta');
       await tester.enterText(find.byType(TextFormField).last, 'outra');
       await _tocarEm(tester, find.text('Redefinir senha'));
@@ -134,6 +143,7 @@ void main() {
       );
       expect(find.text('As senhas precisam ser iguais.'), findsOneWidget);
 
+      // Senha forte e coincidente conclui a redefinição com sucesso.
       await tester.enterText(find.byType(TextFormField).first, 'Aquisio@2026!');
       await tester.enterText(find.byType(TextFormField).last, 'Aquisio@2026!');
       await _tocarEm(tester, find.text('Redefinir senha'));
@@ -144,6 +154,7 @@ void main() {
     },
   );
 
+  // Testa o login de funcionário até a seleção de estabelecimento e entrada na tela inicial sem pendências de autorização.
   testWidgets(
     'login de funcionário passa pela escolha de estabelecimento e abre a tela inicial',
     (tester) async {
@@ -161,6 +172,7 @@ void main() {
       expect(find.text('Escolha o Estabelecimento'), findsOneWidget);
       expect(find.text('001 — Matriz Administrativa'), findsOneWidget);
 
+      // Seleciona a unidade e confirma que o perfil funcionário entra sem bloco de pendências de autorização.
       await _tocarEm(tester, find.text('Continuar'));
       await tester.pump(const Duration(milliseconds: 450));
       await tester.pumpAndSettle();
@@ -181,6 +193,7 @@ void main() {
     },
   );
 
+  // Testa TelaBuscaProdutos: recentes, ocultação do inativo P-0008, filtro em tempo real e busca aninhada por categoria.
   testWidgets(
     'busca de produtos exibe recentes, filtra em tempo real e suporta busca aninhada por categoria',
     (tester) async {
@@ -206,11 +219,11 @@ void main() {
         findsOneWidget,
       );
 
-      // Abre busca aninhada (Nível 2) de categorias e escolhe "Segurança e EPI".
+      // Abre busca aninhada de categorias e escolhe "Segurança e EPI".
       await _tocarEm(tester, find.byKey(const Key('botao_abrir_busca_categoria')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Busca Aninhada · Nível 2'), findsOneWidget);
+      expect(find.text('Pesquisar categoria de produto'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('campo_busca_categoria')),
         'Segurança',
@@ -220,7 +233,7 @@ void main() {
       await _tocarEm(tester, find.byKey(const Key('categoria_item_4')));
       await tester.pumpAndSettle();
 
-      // Volta ao Nível 1 preservando o texto digitado "Luva" e o filtro "Segurança e EPI".
+      // Volta para a busca de produtos preservando o texto digitado "Luva" e o filtro "Segurança e EPI".
       expect(find.text('Segurança e EPI'), findsWidgets);
       expect(
         find.text('Luva de Segurança Nitrílica Antiderrapante Tamanho G'),
@@ -229,6 +242,7 @@ void main() {
     },
   );
 
+  // Testa TelaFormularioSolicitacao ao repetir pedido com item inativo (P-0008) e valida obrigatoriedade da justificativa.
   testWidgets(
     'formulario de solicitacao valida justificativa/itens, adiciona item e avisa sobre produto inativo ao repetir',
     (tester) async {
@@ -243,6 +257,7 @@ void main() {
         departamentoCodigo: 'DEP-04',
       );
 
+      // Solicitação base com 1 item ativo e 1 inativo (P-0008) para validar alerta na repetição.
       final baseComInativo = Solicitacao(
         idLocal: 4,
         numero: 128,
@@ -306,6 +321,7 @@ void main() {
     },
   );
 
+  // Valida TelaSolicitacoes com filtros por chip de status, busca textual rápida e limpeza de filtros.
   testWidgets(
     'listagem de solicitacoes filtra por status e busca por texto',
     (tester) async {
@@ -421,6 +437,7 @@ void main() {
     },
   );
 
+  // Valida TelaDetalheSolicitacao exibindo metadados, lista de itens e botões Editar, Repetir e Cancelar.
   testWidgets(
     'detalhe da solicitacao exibe itens e permite acoes de edicao e cancelamento',
     (tester) async {
@@ -491,6 +508,7 @@ void main() {
     },
   );
 
+  // Testa a integração entre TelaLogin e AuthRepository simulando respostas 401, 423 e 200 com /auth/contextos.
   testWidgets(
     'integração da API de login: autentica via /auth/login, carrega /auth/contextos e exibe alerta em 401/423',
     (tester) async {
@@ -499,6 +517,7 @@ void main() {
       final apiClient = AuthApiClient(
         candidateBaseUrls: const ['http://localhost:8090/api'],
         transport: (method, uri, headers, body) async {
+          // Simula sequência de respostas no /auth/login: 401 -> 423 -> 200 OK.
           if (uri.path.endsWith('/auth/login')) {
             expect(headers['X-Aquisio-Auth'], equals('token'));
             tentativa++;
@@ -550,6 +569,7 @@ void main() {
             );
           }
 
+          // Com apenas 1 estabelecimento retornado, o app pula a tela de seleção manual.
           if (uri.path.endsWith('/auth/contextos')) {
             expect(headers['Authorization'], equals('Bearer sanctum-token-123'));
             return const ApiResponse(
@@ -567,6 +587,7 @@ void main() {
                         'cnpj': '00000000000191',
                         'matriz': true,
                         'endereco': {
+                          // Dados de endereço completos para o card de contexto.
                           'cidade': 'São Paulo',
                           'estado': 'SP',
                         },
@@ -622,6 +643,7 @@ void main() {
     },
   );
 
+  // Valida o carregamento de categorias e produtos da API simulada dentro da TelaBuscaProdutos.
   testWidgets(
     'TelaBuscaProdutos e AquisioRepository carregam produtos, categorias e solicitacoes da API em localhost',
     (tester) async {
@@ -683,6 +705,7 @@ void main() {
                   'solicitante_nome': 'Matheus Vieira',
                   'justificativa': body?['justificativa'] ?? '',
                   'status': 'aberto',
+                  // Data e itens padronizados de resposta da criação na API.
                   'criado_em': '2026-11-11T10:00:00Z',
                   'itens': [
                     {
@@ -730,6 +753,7 @@ void main() {
     },
   );
 
+  // Garante que TelaFormularioSolicitacao conclui a criação online mesmo quando a API devolve resposta mínima.
   testWidgets(
     'TelaFormularioSolicitacao salva solicitacao online mesmo com resposta minima da API',
     (tester) async {
@@ -759,6 +783,7 @@ void main() {
               },
             );
           }
+          // Retorna apenas mensagem mínima sem objeto 'data' para testar resiliência.
           if (method == 'POST' && uri.path.endsWith('/solicitacoes')) {
             return const ApiResponse(
               statusCode: 201,
@@ -783,6 +808,7 @@ void main() {
         departamentoId: 3,
       );
 
+      // Abre o formulário via Navigator para capturar a Solicitação retornada no pop.
       Solicitacao? resultado;
       await tester.pumpWidget(
         MaterialApp(
@@ -810,6 +836,7 @@ void main() {
         ),
       );
 
+      // Preenche o formulário, adiciona um item e confirma a criação online.
       await _tocarEm(tester, find.text('Abrir Form'));
       await tester.pumpAndSettle();
 
@@ -833,6 +860,7 @@ void main() {
       await _tocarEm(tester, find.text('Salvar Item'));
       await tester.pumpAndSettle();
 
+      // Preenche a justificativa, salva online e verifica que a solicitação voltou sincronizada.
       await tester.enterText(
         find.byKey(const Key('campo_justificativa_solicitacao')),
         'Reposição de notebook',
@@ -849,6 +877,7 @@ void main() {
     },
   );
 
+  // Verifica que item já cancelado não exibe ação de cancelamento e que repetir gera novos IDs locais/servidor.
   testWidgets(
     'TelaDetalheSolicitacao respeita itens ativos ao cancelar e preserva IDs unicos ao repetir',
     (tester) async {
@@ -872,6 +901,7 @@ void main() {
         dataAbertura: DateTime(2026, 11, 10),
         situacaoEnvio: 'sincronizado',
         itens: const [
+          // Item 1 aberto e Item 2 já cancelado: só resta 1 item ativo, impedindo cancelamento parcial.
           SolicitacaoItem(
             numeroItem: 1,
             produtoId: 1,
@@ -915,6 +945,7 @@ void main() {
         ),
       );
 
+      // Com apenas 1 item ativo, o cancelamento parcial fica oculto; repetir gera novos IDs.
       await _tocarEm(tester, find.text('Abrir Detalhe'));
       await tester.pumpAndSettle();
 
@@ -935,6 +966,7 @@ void main() {
     },
   );
 
+  // Testa o fluxo do gerente de compras na Central de Autorizações: autorizar e retirar autorização de solicitações e ordens de compra.
   testWidgets(
     'fluxo de autorizacoes do gestor: autoriza, retira autorizacao e analisa ordem de compra',
     (tester) async {
@@ -1012,6 +1044,7 @@ void main() {
         findsNothing,
       );
 
+      // Autoriza a SOL142 pela tela de detalhe e valida a troca para 'Retirar autorização'.
       await _tocarEm(
         tester,
         find.byKey(const Key('botao_detalhe_autorizar_solicitacao')),
@@ -1049,6 +1082,7 @@ void main() {
       expect(find.text('OC20260501'), findsOneWidget);
       expect(find.text('SOL20260142'), findsNothing);
 
+      // Abre o detalhe da OC501, verifica dados e itens e autoriza a ordem de compra.
       await _tocarEm(tester, find.byKey(const Key('botao_detalhes_oc_501')));
       await tester.pumpAndSettle();
 
@@ -1081,6 +1115,7 @@ void main() {
     },
   );
 
+  // Valida o bloqueio de troca de estabelecimento offline e as configurações de notificações e resumo gerencial no Perfil.
   testWidgets(
     'perfil configura frequencia de notificacoes, envia resumo do gerente e bloqueia troca de unidade offline',
     (tester) async {
@@ -1110,6 +1145,7 @@ void main() {
         estabelecimentoNome: 'MATRIZ — Matriz',
       );
 
+      // Inicia em modo sem conexão para validar o bloqueio da troca de estabelecimento.
       await tester.pumpWidget(
         MaterialApp(
           theme: temaAquisio(),
@@ -1141,6 +1177,7 @@ void main() {
         findsOneWidget,
       );
 
+      // Abre Preferências de Notificações e confirma estado inicial ativo sem exibir card técnico de tópico.
       await _tocarEm(tester, find.byKey(const Key('item_perfil_notificacoes')));
       await tester.pumpAndSettle();
 
@@ -1191,6 +1228,7 @@ void main() {
         isTrue,
       );
 
+      // Altera a frequência para 2x ao dia e dispara imediatamente o resumo de autorizações.
       await _tocarEm(
         tester,
         find.byKey(const Key('seletor_frequencia_status_notificacao')),
@@ -1228,6 +1266,7 @@ void main() {
     },
   );
 
+  // Valida a segregação de permissões entre usuário comum (sem OCs/resumo) e comprador (leitura de OCs sem aprovação).
   testWidgets(
     'notificacoes e ordens de compra respeitam cada perfil (usuario comum, gerente de depto e comprador)',
     (tester) async {
@@ -1317,6 +1356,7 @@ void main() {
     },
   );
 
+  // Garante limite visual de 5 itens em Solicitados Recentemente (5/5) e recolhimento/expansão dos blocos.
   testWidgets(
     'TelaBuscaProdutos limita recentes a 5 e blocos colapsam com iconeSeta',
     (tester) async {
@@ -1381,6 +1421,7 @@ void main() {
     },
   );
 
+  // Valida que os alvos interativos atendem ao tamanho mínimo recomendado de toque (>= 44px/48px).
   testWidgets(
     'areas de toque interativas atendem ao tamanho minimo de acessibilidade (>= 44px)',
     (tester) async {

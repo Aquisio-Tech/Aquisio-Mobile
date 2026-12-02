@@ -41,7 +41,7 @@ O filtro de categoria abre uma segunda busca dentro da primeira. Nela o usuário
 - **Nova solicitação:** departamento e solicitante são preenchidos automaticamente com os dados da sessão. O usuário informa a justificativa e adiciona os itens pela busca de produtos, com quantidade e observação. Para salvar, a solicitação precisa ter justificativa, ao menos um item e quantidade maior que zero em todos os itens.
 - **Repetir solicitação:** a partir de uma solicitação anterior, cria uma nova com os mesmos itens e quantidades, que podem ser ajustados antes de salvar. Produtos que foram inativados ficam de fora, com aviso.
 - **Acompanhamento:** lista com filtro por status (aberto, autorizado, concluído e cancelado) e busca pelo número. O detalhe mostra a capa (número, data de abertura, solicitante, justificativa, status e, quando houver, data e responsável pela autorização) e os itens com produto, quantidade e observação.
-- **Edição e cancelamento:** enquanto a solicitação estiver aberta, o solicitante pode editar a justificativa e os itens e cancelar itens específicos. Quando todos os itens são cancelados, a solicitação é cancelada com registro do motivo.
+- **Edição e cancelamento:** enquanto a solicitação estiver aberta, o solicitante pode editar a justificativa e os itens e cancelar itens específicos. O último item ativo não pode ser cancelado sozinho: para isso, o solicitante usa "Cancelar solicitação", que exige o motivo do cancelamento. Uma solicitação que ainda aguarda envio só tem itens cancelados depois da sincronização.
 - **Sem internet:** a solicitação criada ou editada sem conexão aparece marcada como **aguardando envio** e recebe o número definitivo assim que chega ao servidor.
 
 ### Autorização de solicitações (gerente de departamento)
